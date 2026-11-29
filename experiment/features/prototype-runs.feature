@@ -172,3 +172,11 @@ Feature: Experiment runs, oracle rescoring, token budgets, and caching
       And a simulated model endpoint pinned to digest "sha256:pin-1" counting requests
       When I run two trials of the same cached condition and a third with caching bypassed
       Then the endpoint answered 2 requests with cache reuse false, true, false
+
+  Rule: Current and earlier trial interfaces remain compatible
+
+    Scenario: Earlier trial commands and budget settings produce the same result
+      Given current and earlier trial interfaces with equivalent settings
+      When the researcher runs both command and budget spellings
+      Then both trial commands select the same trial
+      And both valid budget options produce the same scored outcome

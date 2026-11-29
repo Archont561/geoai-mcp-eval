@@ -1704,3 +1704,63 @@ def explanation_timed_out(result: dict) -> None:
 @then(parsers.parse('the catalogue names the "{op}" operation'))
 def catalogue_names_op(result: dict, op: str) -> None:
     assert op in result["output"]
+
+
+# prototype-runs.feature — Earlier trial commands and budget settings produce the same result
+
+
+@given(
+    "current and earlier trial interfaces with equivalent settings", target_fixture="alias_trials"
+)
+def equivalent_trial_interfaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    from experiment.services import workflow
+
+    captured = []
+    monkeypatch.setattr(
+        workflow, "run_workflow_cell", lambda spec: (captured.append(spec), tmp_path)[1]
+    )
+    return {"captured": captured, "tmp_path": tmp_path}
+
+
+@when("the researcher runs both command and budget spellings")
+def run_both_trial_interfaces(cli: CliRunner, alias_trials: dict) -> None:
+    commands = [
+        cli.invoke(app, ["run", name, "--task-id", "analysis-de9im-001", "--run-id", "same"])
+        for name in ("trial", "cell")
+    ]
+    outputs = []
+    for index, flag in enumerate(("--max-trial-tokens", "--max-cell-tokens")):
+        out = alias_trials["tmp_path"] / f"budget-{index}"
+        result = cli.invoke(
+            app,
+            [
+                "run",
+                "codegen",
+                "--driver",
+                "scripted",
+                "--task",
+                "analysis-de9im-001",
+                flag,
+                "1000",
+                "--output-dir",
+                str(out),
+            ],
+        )
+        outputs.append((result, out))
+    alias_trials.update(commands=commands, budgets=outputs)
+
+
+@then("both trial commands select the same trial")
+def equivalent_trial_commands(alias_trials: dict) -> None:
+    assert all(result.exit_code == 0 for result in alias_trials["commands"])
+    assert len(alias_trials["captured"]) == 2
+    assert alias_trials["captured"][0] == alias_trials["captured"][1]
+
+
+@then("both valid budget options produce the same scored outcome")
+def equivalent_trial_budgets(alias_trials: dict) -> None:
+    summaries = []
+    for result, out in alias_trials["budgets"]:
+        assert result.exit_code == 0, result.output
+        summaries.append(json.loads((out / "summary.json").read_text(encoding="utf-8")))
+    assert [(summary["passed"], summary["total"]) for summary in summaries] == [(1, 1), (1, 1)]

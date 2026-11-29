@@ -239,6 +239,7 @@ class CompletenessReport(BaseModel):
     expected_cells: tuple[str, ...]
     logged_cells: tuple[str, ...]
     missing: tuple[str, ...]
+    failed: tuple[str, ...] = ()
     oracle_rows: tuple[tuple[str, str], ...]
     complete: bool
 
@@ -253,6 +254,7 @@ class CompletenessReport(BaseModel):
             expected_cells=_str_tuple(raw.get("expected_cells")),
             logged_cells=_str_tuple(raw.get("logged_cells")),
             missing=_str_tuple(raw.get("missing")),
+            failed=_str_tuple(raw.get("failed")),
             oracle_rows=oracle_rows,
             complete=bool(raw.get("complete")),
         )

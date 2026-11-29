@@ -196,7 +196,12 @@ def discover_cells(root: Path) -> list[CellDir]:
     for manifest_path in discover_manifests(root):
         cell = _manifest_cell(manifest_path)
         if cell is not None:
-            found.setdefault((cell.task_id, cell.arm, cell.repetition), cell)
+            key = (cell.task_id, cell.arm, cell.repetition)
+            if key in found and found[key].path != cell.path:
+                raise RuntimeError(
+                    f"duplicate trial manifest: {cell.task_id}/{cell.arm}/rep-{cell.repetition}"
+                )
+            found[key] = cell
     if root.is_dir():
         for child in sorted(root.iterdir()):
             if not child.is_dir():

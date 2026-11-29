@@ -145,3 +145,75 @@ def hosted_workflow_results(hosted_progress: tuple[str, str]) -> None:
 @then("only the intermediate artifacts are deleted")
 def intermediate_artifacts_deleted(pruned_artifacts: list[str]) -> None:
     assert pruned_artifacts == ["experiment-preflight-pins", "experiment-A-analysis-de9im-001-rep1"]
+
+
+# workflow.feature — Unsupported repetition counts are refused before preparation
+
+
+@given("the hosted pilot workflow and its fixed trial matrix", target_fixture="pilot_workflow")
+def fixed_pilot_workflow() -> dict:
+    import yaml
+
+    path = Path(__file__).resolve().parents[2] / ".github/workflows/experiment.yml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+@when("repetition counts one, two, and three are checked", target_fixture="repetition_results")
+def check_pilot_repetitions(pilot_workflow: dict) -> list:
+    import os
+    import subprocess
+
+    steps = pilot_workflow["jobs"]["preflight"]["steps"]
+    assert steps[0]["name"] == "Validate pilot repetition count"
+    script = steps[0]["run"]
+    return [
+        subprocess.run(
+            ["bash", "-c", script],
+            env={**os.environ, "REQUESTED_REPETITIONS": value},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for value in ("1", "2", "3")
+    ]
+
+
+@then("only two repetitions are accepted")
+def only_two_repetitions(repetition_results: list) -> None:
+    assert [result.returncode for result in repetition_results] == [1, 0, 1]
+    assert all("exactly 2 repetitions" in repetition_results[i].stderr for i in (0, 2))
+
+
+@then("the matrix contains exactly two repetitions for each pilot condition")
+def pilot_matrix_matches(pilot_workflow: dict) -> None:
+    from collections import Counter
+
+    matrix = pilot_workflow["jobs"]["run"]["strategy"]["matrix"]["include"]
+    counts = Counter((row["arm"], row["task_id"], row["rep"]) for row in matrix)
+    conditions = {(row["arm"], row["task_id"]) for row in matrix}
+    assert len(conditions) == 6
+    assert counts == Counter((arm, task, rep) for arm, task in conditions for rep in (1, 2))
+
+
+# workflow.feature — A preparation failure leaves no harvest summary
+
+
+@given("a hosted workflow without a harvest summary", target_fixture="missing_harvest")
+def missing_harvest_summary(tmp_path: Path) -> Path:
+    return tmp_path / "harvest"
+
+
+@when("the researcher requests its workflow summary", target_fixture="missing_summary")
+def request_missing_summary(missing_harvest: Path) -> str:
+    return workflow_summary.render_summary(harvest_dir=missing_harvest, run_id="failed")
+
+
+@then("the report says trial completeness cannot be determined")
+def unknown_completeness(missing_summary: str) -> None:
+    assert "trial completeness cannot be determined" in missing_summary
+    assert "none were run" not in missing_summary
+
+
+@then("the report directs the researcher to inspect the workflow jobs")
+def inspect_failed_jobs(missing_summary: str) -> None:
+    assert "Inspect the workflow jobs" in missing_summary

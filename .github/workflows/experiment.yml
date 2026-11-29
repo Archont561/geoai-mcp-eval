@@ -20,8 +20,9 @@ on:
         type: string
         default: qwen2.5:3b
       repetitions:
-        description: "repetitions per (arm, task); pilot r=2, study r=4"
-        type: string
+        description: "Pilot matrix currently supports exactly two repetitions per condition"
+        type: choice
+        options: ["2"]
         default: "2"
       retention-days:
         description: "artifact retention in days"
@@ -49,6 +50,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Validate pilot repetition count
+        env:
+          REQUESTED_REPETITIONS: ${{ inputs.repetitions }}
+        run: |
+          if [ "$REQUESTED_REPETITIONS" != "2" ]; then
+            echo "The fixed pilot matrix supports exactly 2 repetitions per condition." >&2
+            exit 1
+          fi
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

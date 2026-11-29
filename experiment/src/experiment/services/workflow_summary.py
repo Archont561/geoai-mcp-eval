@@ -63,9 +63,9 @@ def _what_happened_lines(report: CompletenessReport | None) -> list[str]:
     lines = ["## What happened", ""]
     if report is None:
         lines.append(
-            "Preflight-only dispatch (or harvest artifact missing): no trials were "
-            "expected and none were run. Re-dispatch with `stage=smoke` to exercise "
-            "the pipeline end-to-end."
+            "No harvest summary is available. This may be a preflight-only dispatch "
+            "or an earlier workflow failure; trial completeness cannot be determined. "
+            "Inspect the workflow jobs before re-running."
         )
         return lines
     label = "complete" if report.complete else "INCOMPLETE"
@@ -78,6 +78,10 @@ def _what_happened_lines(report: CompletenessReport | None) -> list[str]:
     if report.missing:
         lines += ["### Missing runs (never imputed)", ""]
         lines += [f"- `{cell}`" for cell in report.missing]
+        lines += [""]
+    if report.failed:
+        lines += ["### Failed trials", ""]
+        lines += [f"- `{trial}`" for trial in report.failed]
         lines += [""]
     lines += _oracle_table_lines(report.oracle_rows)
     return lines
