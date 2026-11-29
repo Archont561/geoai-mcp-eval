@@ -138,6 +138,20 @@ pandera = ">=0.23,<1"
 [feature.automation.pypi-dependencies]
 tasknest = "==0.4.0"
 
+# Release tools are opt-in and do not change the experiment's build backend.
+# qgis-sdk-tools must stay compatible with the explicitly pinned SDK runtime.
+[feature.release.dependencies]
+convco = ">=0.6.2,<0.8"
+gh = ">=2.60,<3"
+
+[feature.release.pypi-dependencies]
+qgis-sdk-tools = "==0.11.0"
+tox = ">=4.22,<5"
+maturin = ">=1.8,<2"
+build = ">=1.2,<2"
+hatchling = ">=1.26,<2"
+twine = ">=6,<8"
+
 # pixi-sandbox installed from https://prefix.dev/archont561/archont561
 # (channel reachability not independently verified here). Provides isolated sandbox environments
 # for running QGIS sessions with the experiment plugin.
@@ -146,6 +160,8 @@ pixi-sandbox = ">=0.9.0,<0.10"
 
 [environments]
 default = { features = ["python", "experiment", "lint", "automation"], solve-group = "default" }
+# Release tooling uses the same locked runtime as the default environment.
+release = { features = ["python", "experiment", "automation", "release"], solve-group = "default" }
 docs = { features = ["docs"], solve-group = "docs" }
 sandbox = { features = ["python", "experiment", "sandbox", "automation"], solve-group = "default" }
 # gherlint requires pydantic<2.0.0, incompatible with default's pydantic==2.x.
