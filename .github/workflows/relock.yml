@@ -70,12 +70,7 @@ jobs:
           run-install: false
       # Bare, not `pixi run <task>`: a task would first have to solve the very environment
       # whose lock is stale.
-      - name: Diagnose lock resolution
-        run: |
-          if ! pixi lock > /tmp/relock-diagnostic.log 2>&1; then
-            echo "::error::$(tail -c 12000 /tmp/relock-diagnostic.log | tr '\n' ' ')"
-            exit 1
-          fi
+      - run: pixi lock
       - id: commit
         uses: stefanzweifel/git-auto-commit-action@4a55954c782fc1ea30b9056cd3e7a2b40ca8887d # v7.2.0
         with:

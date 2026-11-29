@@ -141,6 +141,7 @@ tasknest = "==0.4.0"
 # Release tools are opt-in and do not change the experiment's build backend.
 # qgis-sdk-tools must stay compatible with the explicitly pinned SDK runtime.
 [feature.release.dependencies]
+python = ">=3.12,<3.14"
 convco = ">=0.6.2,<0.8"
 gh = ">=2.60,<3"
 
@@ -160,8 +161,8 @@ pixi-sandbox = ">=0.9.0,<0.10"
 
 [environments]
 default = { features = ["python", "experiment", "lint", "automation"], solve-group = "default" }
-# Release tooling uses the same locked runtime as the default environment.
-release = { features = ["python", "experiment", "automation", "release"], solve-group = "default" }
+# Release tools are isolated from the QGIS runtime; native tests use their own environment.
+release = { features = ["automation", "release"], solve-group = "release" }
 docs = { features = ["docs"], solve-group = "docs" }
 sandbox = { features = ["python", "experiment", "sandbox", "automation"], solve-group = "default" }
 # gherlint requires pydantic<2.0.0, incompatible with default's pydantic==2.x.
