@@ -44,3 +44,31 @@ used by multiple scenarios is defined once, at its first use; common steps may
 also live in shared fixture or step modules. Keep helper functions and fixtures
 separate from scenario step groups. When a scenario changes, update the nearby
 bindings without duplicating shared definitions.
+
+## Optional live integration smoke test
+
+This is separate from the ordinary, simulated BDD suite. On a machine with the
+locked Pixi environment, QGIS, and a running local Ollama service containing
+`qwen2.5:3b`, run the commands below. The model must already be installed;
+check its digest before starting and retain that identity with the evidence.
+Use an external output directory and do not commit the resulting artifacts.
+This small pre-freeze trial is exploratory, **not a study result**.
+
+```bash
+pixi run ollama list
+# Confirm qwen2.5:3b and its digest in the model list before continuing.
+SMOKE_DIR="$(mktemp -d)"
+pixi run experiment run codegen --driver ollama --model qwen2.5:3b \
+  --task analysis-de9im-001 --repetitions 1 --no-cache --output-dir "$SMOKE_DIR/run"
+test -s "$SMOKE_DIR/run/cell-B-analysis-de9im-001-r1/transcript.jsonl"
+test -s "$SMOKE_DIR/run/cell-B-analysis-de9im-001-r1/score.json"
+pixi run experiment archive pack --no-harvest --harvest-dir "$SMOKE_DIR/run" \
+  --output "$SMOKE_DIR/run.zip" --run-id live-smoke
+pixi run experiment archive inspect "$SMOKE_DIR/run.zip"
+printf 'Exploratory evidence: %s\n' "$SMOKE_DIR"
+```
+
+Inspect the transcript and score rather than assuming that executing the trial
+means the oracle passed. If any command fails, preserve the output and report
+the infrastructure or trial failure; do not label it a successful smoke test.
+The `smoke` workflow stage itself is a simulated plumbing probe, not a model run.

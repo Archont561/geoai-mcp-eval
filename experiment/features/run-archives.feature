@@ -80,3 +80,21 @@ Feature: Integrity of experiment run archives
       Given a trial with recorded evidence
       When the researcher packs the run without that evidence
       Then packing reports that required evidence is missing
+
+  Rule: Conflicting fragments must not silently replace trial evidence
+
+    @edge_case
+    Scenario: Two fragments identify the same trial
+      Given two conflicting fragments for the same trial
+      When the researcher packs the conflicting fragments
+      Then packing identifies the duplicate trial and creates no archive
+      And both original fragments remain unchanged
+
+  Rule: Failed executions remain inspectable but do not make a run complete
+
+    @edge_case
+    Scenario: One hosted trial fails after recording evidence
+      Given a harvest with every expected trial but one execution failure
+      When the researcher packs that harvest with strict completeness
+      Then the failure is identified and the run is incomplete
+      And the failed trial evidence remains in the archive

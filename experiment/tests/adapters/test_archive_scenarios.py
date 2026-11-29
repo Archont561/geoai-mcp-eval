@@ -135,7 +135,12 @@ def pack_strict_incomplete(incomplete_harvest: dict) -> None:
 def incomplete_run_preserved(incomplete_harvest: dict) -> None:
     assert incomplete_harvest["strict"].exit_code != 0
     assert incomplete_harvest["archive"].is_file()
-    assert "INCOMPLETE" in incomplete_harvest["step_summary"].read_text(encoding="utf-8")
+    summary = incomplete_harvest["step_summary"].read_text(encoding="utf-8")
+    assert "INCOMPLETE" in summary
+    assert "analysis-de9im-001/B/rep-1" in summary
+    with RunArchive.open(incomplete_harvest["archive"]) as archive:
+        assert len(archive.run.trials) == 1
+        assert next(iter(archive.run.trials.values())).key.task_id == "analysis-de9im-001"
 
 
 @when("the researcher allows incomplete evidence")
@@ -612,3 +617,137 @@ def pack_without_evidence(tmp_path: Path, trial_data: dict) -> Exception | None:
 def missing_evidence_reported(packing_error: Exception | None) -> None:
     assert isinstance(packing_error, ArchiveIntegrityError)
     assert "missing bytes" in str(packing_error)
+
+
+# run-archives.feature — Two fragments identify the same trial
+
+
+@given("two conflicting fragments for the same trial", target_fixture="conflicting_fragments")
+def conflicting_trial_fragments(tmp_path: Path) -> dict:
+    import json
+
+    source = tmp_path / "harvest"
+    originals = {}
+    for name, status in (("first", "ok"), ("second", "error")):
+        fragment = source / name
+        fragment.mkdir(parents=True)
+        manifest = fragment / "manifest.json"
+        manifest.write_text(
+            json.dumps({"arm": "A", "task": "analysis-de9im-001", "rep": 1, "status": status}),
+            encoding="utf-8",
+        )
+        originals[manifest] = manifest.read_bytes()
+    return {"source": source, "output": tmp_path / "archive.zip", "originals": originals}
+
+
+@when("the researcher packs the conflicting fragments")
+def pack_conflicting_fragments(conflicting_fragments: dict) -> None:
+    from experiment.cli import app
+
+    conflicting_fragments["results"] = [
+        CliRunner().invoke(
+            app,
+            [
+                "archive",
+                "pack",
+                "--harvest-dir",
+                str(conflicting_fragments["source"]),
+                "--output",
+                str(conflicting_fragments["output"]),
+                flag,
+            ],
+        )
+        for flag in ("--harvest", "--no-harvest")
+    ]
+
+
+@then("packing identifies the duplicate trial and creates no archive")
+def conflicting_archive_refused(conflicting_fragments: dict) -> None:
+    for result in conflicting_fragments["results"]:
+        assert result.exit_code == 1
+        assert "duplicate trial manifest: analysis-de9im-001/A/rep-1" in result.output
+    assert not conflicting_fragments["output"].exists()
+
+
+@then("both original fragments remain unchanged")
+def conflicting_fragments_preserved(conflicting_fragments: dict) -> None:
+    assert all(
+        path.read_bytes() == data for path, data in conflicting_fragments["originals"].items()
+    )
+
+
+# run-archives.feature — One hosted trial fails after recording evidence
+
+
+@given(
+    "a harvest with every expected trial but one execution failure", target_fixture="failed_harvest"
+)
+def failed_execution_harvest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    import json
+
+    from experiment.services import workflow
+
+    monkeypatch.setattr(workflow, "find_repo_root", lambda: tmp_path)
+    harvest = tmp_path / "harvest"
+    for task in ("analysis-de9im-001", "cartography-jenks-001", "prep-axis-order-001"):
+        cell = harvest / f"cell-A-{task}-r1"
+        cell.mkdir(parents=True)
+        (cell / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "arm": "A",
+                    "task": task,
+                    "rep": 1,
+                    "status": "error" if task == "analysis-de9im-001" else "ok",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (cell / "transcript.jsonl").write_text('{"role":"harness","content":"evidence"}\n')
+    return {"harvest": harvest, "archive": tmp_path / "failed.zip"}
+
+
+@when("the researcher packs that harvest with strict completeness")
+def pack_failed_execution(failed_harvest: dict) -> None:
+    from experiment.cli import app
+
+    failed_harvest["result"] = CliRunner().invoke(
+        app,
+        [
+            "archive",
+            "pack",
+            "--harvest-dir",
+            str(failed_harvest["harvest"]),
+            "--output",
+            str(failed_harvest["archive"]),
+            "--arms",
+            "A",
+            "--repetitions",
+            "1",
+            "--skip-oracle",
+            "--run-id",
+            "failed",
+        ],
+    )
+
+
+@then("the failure is identified and the run is incomplete")
+def failure_is_reported(failed_harvest: dict) -> None:
+    import json
+
+    assert failed_harvest["result"].exit_code == 1
+    summary = json.loads((failed_harvest["harvest"] / "summary.json").read_text())
+    assert summary["missing"] == []
+    assert summary["complete"] is False
+    assert summary["failed"] == ["analysis-de9im-001/A/rep-1"]
+    markdown = (failed_harvest["harvest"] / "summary.md").read_text()
+    assert "INCOMPLETE" in markdown and "analysis-de9im-001/A/rep-1" in markdown
+
+
+@then("the failed trial evidence remains in the archive")
+def failed_execution_evidence(failed_harvest: dict) -> None:
+    with RunArchive.open(failed_harvest["archive"]) as archive:
+        records = list(archive.run.trials.values())
+        assert len(records) == 3
+        assert [r.key.task_id for r in records if r.status == "error"] == ["analysis-de9im-001"]
+        assert any(r.artifacts for r in records if r.status == "error")

@@ -37,7 +37,7 @@ FAIL_MISSING_OPT = typer.Option(
     _CFG.archive.fail_on_missing,
     "--fail-on-missing/--no-fail-on-missing",
     envvar="EXPERIMENT_FAIL_ON_MISSING",
-    help="Fail loudly when any expected trial is missing",
+    help="Fail when expected trials are missing or executions failed",
 )
 SKIP_ORACLE_OPT = typer.Option(
     _CFG.archive.skip_oracle,

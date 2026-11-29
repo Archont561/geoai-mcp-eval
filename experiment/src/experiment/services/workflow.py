@@ -225,6 +225,7 @@ class _Comparison(BaseModel):
     seen: set[tuple[str, str, int]]
     missing: list[tuple[str, str, int]]
     extra: list[tuple[str, str, int]]
+    failed: list[tuple[str, str, int]]
 
 
 def _cell_label(arm: str, task: str, rep: int) -> str:
@@ -251,6 +252,9 @@ def _manifest_records(harvest_dir: Path) -> dict[tuple[str, str, int], dict[str,
         loaded = _load_manifest(path)
         if loaded is not None:
             key, record = loaded
+            if key in records:
+                arm, task, rep = key
+                raise RuntimeError(f"duplicate trial manifest: {_cell_label(arm, task, rep)}")
             records[key] = record
     return records
 
@@ -289,11 +293,15 @@ def _compare_cells(
         for rep in range(1, cfg.repetitions + 1)
     }
     seen = set(records)
+    failed = sorted(
+        key for key, record in records.items() if record.get("status") in ("error", "aborted")
+    )
     return _Comparison(
         expected=expected,
         seen=seen,
         missing=sorted(expected - seen),
         extra=sorted(seen - expected),
+        failed=failed,
     )
 
 
@@ -306,10 +314,21 @@ def _build_harvest_summary(
         "logged_cells": sorted(_cell_label(a, t, r) for a, t, r in comp.seen),
         "missing": [_cell_label(a, t, r) for a, t, r in comp.missing],
         "extra": [_cell_label(a, t, r) for a, t, r in comp.extra],
+        "failed": [_cell_label(a, t, r) for a, t, r in comp.failed],
         "oracle": oracle,
-        "complete": not comp.missing,
+        "complete": not (comp.missing or comp.failed),
         "generated_at": datetime.now(UTC).isoformat(),
     }
+
+
+def _check_completeness(comp: _Comparison, cfg: HarvestConfig) -> None:
+    if (comp.missing or comp.failed) and cfg.fail_on_missing:
+        missing_str = ", ".join(_cell_label(a, t, r) for a, t, r in comp.missing)
+        failed_str = ", ".join(_cell_label(a, t, r) for a, t, r in comp.failed)
+        raise RuntimeError(
+            f"completeness assertion failed: {len(comp.missing)} missing run(s): {missing_str}; "
+            f"{len(comp.failed)} failed trial(s): {failed_str} — fix the trials and re-run"
+        )
 
 
 def run_harvest(cfg: HarvestConfig) -> dict[str, object]:
@@ -330,12 +349,11 @@ def run_harvest(cfg: HarvestConfig) -> dict[str, object]:
     summary = _build_harvest_summary(rid, comp, oracle)
     run_store.write_json(harvest / "summary.json", summary)
     GitHubWorkflowAdapter().write_outputs(
-        {"run_id": rid, "complete": not comp.missing, "missing_count": len(comp.missing)}
+        {
+            "run_id": rid,
+            "complete": not (comp.missing or comp.failed),
+            "missing_count": len(comp.missing),
+        }
     )
-    if comp.missing and cfg.fail_on_missing:
-        missing_str = ", ".join(_cell_label(a, t, r) for a, t, r in comp.missing)
-        raise RuntimeError(
-            f"completeness assertion failed: {len(comp.missing)} missing run(s): "
-            f"{missing_str} — never invented; fix the trials and re-run"
-        )
+    _check_completeness(comp, cfg)
     return summary

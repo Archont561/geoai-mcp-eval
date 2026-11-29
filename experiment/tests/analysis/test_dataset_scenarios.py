@@ -605,3 +605,70 @@ def default_cache_in_checkout(default_run_client: GitHubRunClient) -> None:
     from experiment.adapters import paths
 
     assert default_run_client.cache_dir == paths.find_repo_root() / ".cache" / "gh-runs"
+
+
+# analysis-dataset.feature — Mixed outcomes and enforcement settings remain distinct
+
+
+@given(
+    "a run with repeated trials, a failed result, and two enforcement settings",
+    target_fixture="mixed_condition_dataset",
+)
+def mixed_condition_dataset() -> RunDataset:
+    from experiment.domain.run import (
+        AssertionResult,
+        ExperimentRun,
+        Treatment,
+        TrialKey,
+        TrialMeasurement,
+        TrialRecord,
+    )
+
+    trials, measurements = {}, {}
+    for enforcement, repetition, passed in (
+        ("semantic_repair", 1, True),
+        ("semantic_repair", 2, False),
+        ("syntactic", 1, True),
+    ):
+        key = TrialKey(
+            task_id="analysis-de9im-001",
+            paradigm="typed_mcp",
+            enforcement_level=enforcement,
+            repetition=repetition,
+        )
+        trials[key.slug] = TrialRecord(
+            key=key,
+            treatment=Treatment(paradigm="typed_mcp", enforcement_level=enforcement),
+            driver="scripted",
+            status="ok" if passed else "error",
+        )
+        measurements[key.slug] = TrialMeasurement.from_assertions(
+            key=key, assertions=[AssertionResult(assertion_id="check", passed=passed)]
+        )
+    return RunDataset.from_run(
+        ExperimentRun(run_id="mixed", stage="pilot", trials=trials, measurements=measurements)
+    )
+
+
+@when("the researcher summarizes the conditions", target_fixture="mixed_conditions")
+def summarize_mixed_conditions(mixed_condition_dataset: RunDataset):
+    return mixed_condition_dataset.condition_summary_df().set_index("enforcement_level")
+
+
+@then("repetitions are grouped only with their matching treatment")
+def grouped_by_treatment(mixed_conditions) -> None:
+    assert set(mixed_conditions.index) == {"semantic_repair", "syntactic"}
+    assert mixed_conditions.loc["semantic_repair", "n_trials"] == 2
+    assert mixed_conditions.loc["syntactic", "n_trials"] == 1
+
+
+@then("the failed result lowers its condition success rate")
+def failure_lowers_rate(mixed_conditions) -> None:
+    assert mixed_conditions.loc["semantic_repair", "task_success_rate"] == 0.5
+    assert not mixed_conditions.loc["semantic_repair", "pass_at_k"]
+    assert mixed_conditions.loc["syntactic", "task_success_rate"] == 1.0
+
+
+@then("absent trials are not invented in the summary")
+def missing_trials_not_invented(mixed_conditions) -> None:
+    assert mixed_conditions["n_trials"].sum() == 3

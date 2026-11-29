@@ -132,3 +132,21 @@ Feature: End-to-end researcher study workflow
       When I validate that task suite
       Then the action is refused
       And the explanation names the missing fixture
+
+  Rule: Hosted pilot settings agree with the executed matrix
+
+    @edge_case
+    Scenario: Unsupported repetition counts are refused before preparation
+      Given the hosted pilot workflow and its fixed trial matrix
+      When repetition counts one, two, and three are checked
+      Then only two repetitions are accepted
+      And the matrix contains exactly two repetitions for each pilot condition
+
+  Rule: Missing workflow reports are not mistaken for successful preparation
+
+    @edge_case
+    Scenario: A preparation failure leaves no harvest summary
+      Given a hosted workflow without a harvest summary
+      When the researcher requests its workflow summary
+      Then the report says trial completeness cannot be determined
+      And the report directs the researcher to inspect the workflow jobs

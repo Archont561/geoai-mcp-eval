@@ -127,3 +127,12 @@ Feature: Research datasets from archived runs
       Given the default analysis settings
       When the researcher prepares the run client
       Then the local cache is in the study checkout
+
+  Rule: Condition summaries separate treatments and do not invent trials
+
+    Scenario: Mixed outcomes and enforcement settings remain distinct
+      Given a run with repeated trials, a failed result, and two enforcement settings
+      When the researcher summarizes the conditions
+      Then repetitions are grouped only with their matching treatment
+      And the failed result lowers its condition success rate
+      And absent trials are not invented in the summary
