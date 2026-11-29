@@ -51,7 +51,7 @@ This is separate from the ordinary, simulated BDD suite. On a machine with the
 locked Pixi environment, QGIS, and a running local Ollama service containing
 `qwen2.5:3b`, run the commands below. The model must already be installed;
 check its digest before starting and retain that identity with the evidence.
-Use an external output directory and do not commit the resulting artifacts.
+Use an external output directory and don't commit the resulting artifacts.
 This small pre-freeze trial is exploratory, **not a study result**.
 
 ```bash
@@ -70,5 +70,5 @@ printf 'Exploratory evidence: %s\n' "$SMOKE_DIR"
 
 Inspect the transcript and score rather than assuming that executing the trial
 means the oracle passed. If any command fails, preserve the output and report
-the infrastructure or trial failure; do not label it a successful smoke test.
+the infrastructure or trial failure; don't label it a successful smoke test.
 The `smoke` workflow stage itself is a simulated plumbing probe, not a model run.
