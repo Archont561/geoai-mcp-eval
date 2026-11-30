@@ -74,6 +74,9 @@ Lint Markdown and MDX files with rumdl.
 ### `pixi run tools run prose` (`prose`)
 Lint Markdown and MDX prose with Vale style presets.
 
+### `pixi run tools run publish_release` (`publish_release`)
+Publish verified build artifacts to a GitHub release.
+
 ### `pixi run tools run relock_verdict` (`relock_verdict`)
 Test relock verdict handling with a mocked GitHub Actions context.
 

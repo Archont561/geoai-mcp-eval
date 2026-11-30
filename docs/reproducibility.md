@@ -75,20 +75,28 @@ corpus; `robots.txt`, `sitemap.xml`, `llms.txt` and `llms-full.txt` are static f
 served at the site root exactly as committed. The raw analyses execute at build
 time; the outputs are baked into static HTML and hydrate in the browser.
 
-## Candidate software artifacts
+## Candidate builds and GitHub releases
 
-The **Build candidate artifacts** workflow runs for pull requests, pushes to
+The **Release** workflow builds candidate artifacts on pull requests, pushes to
 `main`, and manual dispatches. It builds the experiment source distribution and
 wheel with Hatchling, and the QGIS plugin ZIP with `qgis-sdk build`. It checks
 archive structure, versions and Python distribution metadata, smoke-tests the
-wheel with the locked default runtime, and uploads the files and SHA-256 sums
-as a short-lived workflow artifact. The wheel smoke is not a clean dependency
-installation or a QGIS runtime test.
+wheel with the locked default runtime, and uploads the files and SHA-256 sums.
+The wheel smoke is not a clean dependency installation or a QGIS runtime test.
 
-To build locally, use `pixi run --environment release tools run build_artifacts`,
-then `pixi run tools run smoke_built_wheel`. Output is in `dist/release/` and is
-recreated on each build. Versions remain independent in the two project
-manifests. These files are candidates only: no package index, QGIS repository,
-or GitHub Release is published. Publication requires a version and tag policy,
-proper plugin author metadata, clean-install and QGIS-host testing, and protected
-credentials.
+To build locally, run `pixi run --environment release tools run build_artifacts`,
+then `pixi run tools run smoke_built_wheel`. Output is in `dist/release/` and the
+build recreates it each time.
+
+To publish on GitHub, manually dispatch **Release** on `main` with a numeric
+`release_tag` matching the Python package version (for example, `0.1` matches
+`0.1.0`). A blank tag only builds. After the build and smoke test succeed, the
+publish job checks the exact commit, confirms `main` has not moved, refuses an
+existing tag, verifies checksums, and creates a GitHub release with generated
+notes and the exact build artifacts. Only that job receives write permissions;
+nothing is published to a package index or QGIS repository. Plugin versions
+remain independent of the Python package and appear in the release notes.
+
+If publication fails after draft creation, inspect the draft and its assets
+before deleting it and its tag or completing publication manually. Plugin
+author metadata still needs correction before wider distribution.
