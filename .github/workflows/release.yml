@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Tag matching the Python package version; leave blank for a build only"
+        description: "v-prefixed tag matching package versions; leave blank for a build only"
         type: string
         required: false
 

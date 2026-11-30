@@ -88,14 +88,12 @@ To build locally, run `pixi run --environment release tools run build_artifacts`
 then `pixi run tools run smoke_built_wheel`. Output is in `dist/release/` and the
 build recreates it each time.
 
-To publish on GitHub, manually dispatch **Release** on `main` with a numeric
-`release_tag` matching the Python package version (for example, `0.1` matches
-`0.1.0`). A blank tag only builds. After the build and smoke test succeed, the
-publish job checks the exact commit, confirms `main` has not moved, refuses an
-existing tag, verifies checksums, and creates a GitHub release with generated
+To publish on GitHub, manually dispatch **Release** on `main` with a v-prefixed
+`release_tag` matching the Python package version (for example, `v0.1.0`). A blank tag only builds. After the build and smoke test succeed, the
+publish job checks the exact commit, confirms `main` has not moved, accepts an
+existing tag only when it points to the built commit, verifies checksums, and creates a GitHub release with generated
 notes and the exact build artifacts. Only that job receives write permissions;
-nothing is published to a package index or QGIS repository. Plugin versions
-remain independent of the Python package and appear in the release notes.
+nothing is published to a package index or QGIS repository. The plugin and Python package versions must match and appear in the release notes.
 
 If publication fails after draft creation, inspect the draft and its assets
 before deleting it and its tag or completing publication manually. Plugin

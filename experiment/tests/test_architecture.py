@@ -1197,8 +1197,8 @@ def test_release_tag_checks_reject_mismatch_and_unsafe_text() -> None:
 
     from tools.publish_release import validate_tag
 
-    validate_tag("0.1", "0.1.0")
-    for tag in ("0.2", "v0.1", "0.1;echo", "0.1-rc1", "", "0.1/evil"):
+    validate_tag("v0.1.0", "0.1.0")
+    for tag in ("v0.2.0", "v0.1", "0.1", "v0.1.0;echo", "v0.1.0-rc1", "", "v0.1.0/evil"):
         with pytest.raises(ValueError):
             validate_tag(tag, "0.1.0")
 
@@ -1231,7 +1231,9 @@ def test_release_leaves_draft_if_tag_points_to_wrong_commit(monkeypatch: object)
     from tools import publish_release
 
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
-    monkeypatch.setattr(publish_release, "_run", lambda *_: "wrong-commit")
+    monkeypatch.setattr(
+        publish_release, "_run", lambda *args: "" if "ls-remote" in args else "wrong-commit"
+    )
     ctx = Mock()
     with pytest.raises(ValueError, match="remains a draft"):
         publish_release._create_draft(ctx, "0.1", "expected-commit", [], "notes")
@@ -1249,3 +1251,41 @@ def test_release_tools_are_discoverable_without_pythonpath() -> None:
     )
     assert "build_artifacts" in result.stdout
     assert "publish_release" in result.stdout
+
+
+def test_release_versions_are_synchronized() -> None:
+    """All packaged project versions and in-package versions must agree."""
+    import tomllib
+
+    from experiment import __version__ as experiment_version
+    from experiment_plugin import __version__ as plugin_version
+
+    projects = [
+        REPO_ROOT / "experiment/pyproject.toml",
+        REPO_ROOT / "experiment-qgis-plugin/pyproject.toml",
+    ]
+    versions = [tomllib.loads(path.read_text())["project"]["version"] for path in projects]
+    assert versions == [experiment_version, experiment_version]
+    assert plugin_version == experiment_version
+
+
+def test_existing_release_tag_must_target_the_built_commit(monkeypatch: object) -> None:
+    from unittest.mock import Mock
+
+    import pytest
+
+    from tools import publish_release
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setattr(
+        publish_release, "_run", lambda *args: "tag present" if "ls-remote" in args else "other"
+    )
+    ctx = Mock()
+    with pytest.raises(ValueError, match="does not point to the built commit"):
+        publish_release._create_tag(ctx, "v0.1.0", "expected")
+    ctx.run.assert_not_called()
+    monkeypatch.setattr(
+        publish_release, "_run", lambda *args: "tag present" if "ls-remote" in args else "expected"
+    )
+    publish_release._create_tag(ctx, "v0.1.0", "expected")
+    ctx.run.assert_not_called()

@@ -7,7 +7,7 @@ name = "experiment-qgis-plugin"
 # META002), so this literal cannot go dynamic. Single-sourced instead by
 # experiment_plugin.__init__.__version__ + tests/test_plugin.py::test_version_is_single_sourced,
 # which fails CI if the two drift.
-version = "0.2.0"
+version = "0.1.0"
 description = "Experiment Plugin: a minimal qgis-sdk plugin."
 authors = [{ name = "qgis-sdk scaffold user", email = "someone@example.invalid" }]
 requires-python = ">=3.11"

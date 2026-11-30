@@ -16,11 +16,11 @@ from tasknest import ToolContext, tool
 
 
 def validate_tag(tag: str, version: str) -> None:
-    """Require a plain numeric tag matching the Python project version."""
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", tag):
-        raise ValueError("Release tag must be a numeric version such as 0.1 or 0.1.0")
+    """Require a v-prefixed numeric tag matching the Python project version."""
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise ValueError("Release tag must be a v-prefixed version such as v0.1.0")
     try:
-        if Version(tag) != Version(version):
+        if Version(tag[1:]) != Version(version):
             raise ValueError("Release tag does not match the Python package version")
     except InvalidVersion as exc:
         raise ValueError("Invalid package version") from exc
@@ -30,7 +30,7 @@ def _run(*args: str) -> str:
     return subprocess.check_output(args, text=True).strip()
 
 
-def _check_source(root: Path, tag: str, sha: str) -> None:
+def _check_source(root: Path, sha: str) -> None:
     if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
         raise ValueError("Publishing requires an explicit manual dispatch")
     if os.environ.get("GITHUB_REF") != "refs/heads/main":
@@ -42,9 +42,6 @@ def _check_source(root: Path, tag: str, sha: str) -> None:
     )
     if main != sha:
         raise ValueError("main moved since this build started; dispatch a new build")
-    refs = _run("git", "ls-remote", "--tags", "origin", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}")
-    if refs:
-        raise ValueError("Tag already exists; choose a new version or resolve it manually")
 
 
 def _verify_artifacts(root: Path, output: Path) -> list[Path]:
@@ -84,6 +81,14 @@ def _prepare_assets(output: Path, artifacts: list[Path]) -> list[Path]:
 
 
 def _create_tag(ctx: ToolContext, tag: str, sha: str) -> None:
+    refs = _run("git", "ls-remote", "--tags", "origin", f"refs/tags/{tag}")
+    if refs:
+        tagged = _run(
+            "gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{tag}", "--jq", ".sha"
+        )
+        if tagged != sha:
+            raise ValueError("Existing release tag does not point to the built commit")
+        return
     ctx.run(
         [
             "gh",
@@ -138,7 +143,9 @@ def publish_release(ctx: ToolContext) -> None:
         "version"
     ]
     validate_tag(tag, version)
-    _check_source(root, tag, sha)
+    if Version(plugin) != Version(version):
+        raise ValueError("QGIS plugin version does not match the Python package version")
+    _check_source(root, sha)
     output = root / "dist/release"
     artifacts = _verify_artifacts(root, output)
     _check_sums(output, artifacts)
