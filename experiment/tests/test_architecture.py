@@ -1168,7 +1168,7 @@ def test_candidate_build_sets_up_pixi_once_with_both_environments() -> None:
     """Installing Pixi twice in a job collides with the existing executable."""
     import yaml
 
-    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/build-artifacts.yml").read_text())
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/release.yml").read_text())
     steps = workflow["jobs"]["build"]["steps"]
     setup = [step for step in steps if step.get("uses") == "./.github/actions/setup"]
     assert len(setup) == 1
@@ -1176,3 +1176,63 @@ def test_candidate_build_sets_up_pixi_once_with_both_environments() -> None:
     assert steps.index(setup[0]) < next(
         i for i, step in enumerate(steps) if "build_artifacts" in step.get("run", "")
     )
+
+
+def test_release_workflow_requires_manual_main_dispatch_and_successful_build() -> None:
+    """A PR or a push must never publish a GitHub release."""
+    import yaml
+
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/release.yml").read_text())
+    publish = workflow["jobs"]["publish"]
+    assert publish["needs"] == "build"
+    assert "github.event_name == 'workflow_dispatch'" in publish["if"]
+    assert "github.ref == 'refs/heads/main'" in publish["if"]
+    assert "inputs.release_tag != ''" in publish["if"]
+    assert publish["permissions"] == {"contents": "write"}
+    assert workflow["permissions"] == {"contents": "read"}
+
+
+def test_release_tag_checks_reject_mismatch_and_unsafe_text() -> None:
+    import pytest
+
+    from tools.publish_release import validate_tag
+
+    validate_tag("0.1", "0.1.0")
+    for tag in ("0.2", "v0.1", "0.1;echo", "0.1-rc1", "", "0.1/evil"):
+        with pytest.raises(ValueError):
+            validate_tag(tag, "0.1.0")
+
+
+def test_release_artifacts_require_matching_checksums(tmp_path: Path) -> None:
+    import hashlib
+
+    import pytest
+
+    from tools.publish_release import _check_sums, _prepare_assets
+
+    artifact = tmp_path / "python" / "sample.whl"
+    artifact.parent.mkdir()
+    artifact.write_bytes(b"original")
+    digest = hashlib.sha256(b"original").hexdigest()
+    (tmp_path / "SHA256SUMS").write_text(f"{digest}  python/sample.whl\n")
+    _check_sums(tmp_path, [artifact])
+    assets = _prepare_assets(tmp_path, [artifact])
+    assert assets[-1].read_text() == f"{digest}  sample.whl\n"
+    artifact.write_bytes(b"modified")
+    with pytest.raises(ValueError, match="checksums"):
+        _check_sums(tmp_path, [artifact])
+
+
+def test_release_leaves_draft_if_tag_points_to_wrong_commit(monkeypatch: object) -> None:
+    from unittest.mock import Mock
+
+    import pytest
+
+    from tools import publish_release
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setattr(publish_release, "_run", lambda *_: "wrong-commit")
+    ctx = Mock()
+    with pytest.raises(ValueError, match="remains a draft"):
+        publish_release._create_draft(ctx, "0.1", "expected-commit", [], "notes")
+    assert ctx.run.call_count == 2
