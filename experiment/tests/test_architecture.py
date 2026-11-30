@@ -1236,3 +1236,16 @@ def test_release_leaves_draft_if_tag_points_to_wrong_commit(monkeypatch: object)
     with pytest.raises(ValueError, match="remains a draft"):
         publish_release._create_draft(ctx, "0.1", "expected-commit", [], "notes")
     assert ctx.run.call_count == 2
+
+
+def test_release_tools_are_discoverable_without_pythonpath() -> None:
+    """The Tasknest executable must load release tools without a source-path override."""
+    tasknest = shutil.which("tasknest")
+    assert tasknest is not None
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [tasknest, "ls"], cwd=REPO_ROOT, env=env, text=True, capture_output=True, check=True
+    )
+    assert "build_artifacts" in result.stdout
+    assert "publish_release" in result.stdout
