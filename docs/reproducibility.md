@@ -74,3 +74,21 @@ Pages are plain MyST Markdown; `docs/bibliography.bib` is a dated snapshot of th
 corpus; `robots.txt`, `sitemap.xml`, `llms.txt` and `llms-full.txt` are static files
 served at the site root exactly as committed. The raw analyses execute at build
 time; the outputs are baked into static HTML and hydrate in the browser.
+
+## Candidate software artifacts
+
+The **Build candidate artifacts** workflow runs for pull requests, pushes to
+`main`, and manual dispatches. It builds the experiment source distribution and
+wheel with Hatchling, and the QGIS plugin ZIP with `qgis-sdk build`. It checks
+archive structure, versions and Python distribution metadata, smoke-tests the
+wheel with the locked default runtime, and uploads the files and SHA-256 sums
+as a short-lived workflow artifact. The wheel smoke is not a clean dependency
+installation or a QGIS runtime test.
+
+To build locally, use `pixi run --environment release tools run build_artifacts`,
+then `pixi run tools run smoke_built_wheel`. Output is in `dist/release/` and is
+recreated on each build. Versions remain independent in the two project
+manifests. These files are candidates only: no package index, QGIS repository,
+or GitHub Release is published. Publication requires a version and tag policy,
+proper plugin author metadata, clean-install and QGIS-host testing, and protected
+credentials.
