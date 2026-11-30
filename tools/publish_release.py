@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import re
 import shutil
@@ -12,8 +13,6 @@ from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 from tasknest import ToolContext, tool
-
-from tools.build_artifacts import verify_artifacts
 
 
 def validate_tag(tag: str, version: str) -> None:
@@ -46,6 +45,18 @@ def _check_source(root: Path, tag: str, sha: str) -> None:
     refs = _run("git", "ls-remote", "--tags", "origin", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}")
     if refs:
         raise ValueError("Tag already exists; choose a new version or resolve it manually")
+
+
+def _verify_artifacts(root: Path, output: Path) -> list[Path]:
+    # Tasknest loads tool modules by file path and does not add the repository to sys.path.
+    spec = importlib.util.spec_from_file_location(
+        "build_artifacts", root / "tools/build_artifacts.py"
+    )
+    if spec is None or spec.loader is None:
+        raise ValueError("Cannot load artifact verifier")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.verify_artifacts(root, output)
 
 
 def _check_sums(output: Path, artifacts: list[Path]) -> None:
@@ -129,7 +140,7 @@ def publish_release(ctx: ToolContext) -> None:
     validate_tag(tag, version)
     _check_source(root, tag, sha)
     output = root / "dist/release"
-    artifacts = verify_artifacts(root, output)
+    artifacts = _verify_artifacts(root, output)
     _check_sums(output, artifacts)
     assets = _prepare_assets(output, artifacts)
     notes = (
