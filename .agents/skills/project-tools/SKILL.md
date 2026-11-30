@@ -15,6 +15,9 @@ Check repository layout and policy with alint.
 Verify the layer boundaries with import-linter.
 - Marks: lint
 
+### `pixi run tools run build_artifacts` (`build_artifacts`)
+Build and validate unpublished Python and QGIS plugin artifacts.
+
 ### `pixi run tools run check` (`check`)
 Run the offline-friendly repository quality gate.
 - Depends: alint, lint, clean_code, architecture, test, md
@@ -76,6 +79,9 @@ Test relock verdict handling with a mocked GitHub Actions context.
 
 ### `pixi run tools run serve_patched` (`serve_patched`)
 Serve the patched MyST build statically on port 8888.
+
+### `pixi run tools run smoke_built_wheel` (`smoke_built_wheel`)
+Smoke-test the built wheel away from the source checkout.
 
 ### `pixi run tools run test` (`test`)
 Run pytest with coverage of the experiment package.

@@ -1162,3 +1162,17 @@ def test_provider_ports_dispatch_to_specific_adapters(monkeypatch: pytest.Monkey
     for profile, probe_type, gateway_type in profiles:
         assert isinstance(backend_probe.create_backend_probe(profile), probe_type)
         assert isinstance(harness_io.create_chat_gateway(profile), gateway_type)
+
+
+def test_candidate_build_sets_up_pixi_once_with_both_environments() -> None:
+    """Installing Pixi twice in a job collides with the existing executable."""
+    import yaml
+
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/build-artifacts.yml").read_text())
+    steps = workflow["jobs"]["build"]["steps"]
+    setup = [step for step in steps if step.get("uses") == "./.github/actions/setup"]
+    assert len(setup) == 1
+    assert set(setup[0]["with"]["environment"].split()) == {"release", "default"}
+    assert steps.index(setup[0]) < next(
+        i for i, step in enumerate(steps) if "build_artifacts" in step.get("run", "")
+    )
