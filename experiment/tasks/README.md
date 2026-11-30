@@ -19,8 +19,8 @@ This is a **prepared, not frozen or executed** pilot suite. It contains one P (p
 ## Validate and run the determinism gate
 
 ```bash
-pixi run experiment pilot validate
-pixi run experiment pilot determinism prep-axis-order-001 --artifacts-dir /path/to/prep-axis-order-001
+pixi run experiment tasks validate
+pixi run experiment score determinism prep-axis-order-001 --artifacts-dir /path/to/prep-axis-order-001
 ```
 
 Each task expects a separate artifact directory containing the output file named in its oracle assertions. The determinism command evaluates the same fixed artefacts three times. Missing artefacts, inconsistent verdicts, or oracle errors fail with a per-run report. The gate tests oracle repeatability; it does not execute an agent arm or constitute pilot study results.

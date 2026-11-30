@@ -2,6 +2,14 @@
 
 # geoai-mcp-eval
 
+[![CI](https://github.com/Archont561/geoai-mcp-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/Archont561/geoai-mcp-eval/actions/workflows/ci.yml)
+[![Release build](https://github.com/Archont561/geoai-mcp-eval/actions/workflows/release.yml/badge.svg)](https://github.com/Archont561/geoai-mcp-eval/actions/workflows/release.yml)
+[![GitHub release](https://img.shields.io/github/v/release/Archont561/geoai-mcp-eval?label=release)](https://github.com/Archont561/geoai-mcp-eval/releases)
+[![Codecov](https://codecov.io/gh/Archont561/geoai-mcp-eval/branch/main/graph/badge.svg)](https://codecov.io/gh/Archont561/geoai-mcp-eval)
+[![Documentation](https://img.shields.io/badge/docs-MyST-2563eb)](https://archont561.github.io/geoai-mcp-eval/)
+[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)](experiment/pyproject.toml)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Thesis experiment code: **does the integration interface matter?** Expose geoprocessing operations to a pinned LLM as **typed MCP tools** versus ask the same model to **generate and run PyQGIS code**: one engine, one oracle, scored on executed spatial artefacts.
 
 > **Status: pre-experiment.** The repository contains a Typer experiment CLI and a QGIS plugin prototype. The protocol isn't frozen, no confirmatory runs have been made, and nothing here is a study result. The preregistration tag `v1.0-prereg` is the intended freeze point.
@@ -85,7 +93,13 @@ Five upstream skills are copied to `.agents/skills/` and locked in `skills-lock.
 
 CI runs repository policies, Markdown and prose checks, Python lint/tests, and builds the MyST site from `docs/myst.yml`. Pages deploy on pushes to `main`. The Pages workflow also checks generated sitemap and LLM text artifacts.
 
-`pixi.lock` is committed; regenerate it with `pixi lock` whenever Pixi dependencies change. The `pixi-sandbox.toml` bundle publishes all four environments to the `sandbox/developer-linux-64` branch through `.github/workflows/publish-sandbox.yml`; restore a machine from that branch with `./restore.sh` (`PIXI_SANDBOX_BUNDLE` selects a bundle when several share a platform). The publisher needs `contents: write`; it's the only workflow allowed to hold it.
+`pixi.lock` is committed; regenerate it with `pixi lock` whenever Pixi dependencies change. The `pixi-sandbox.toml` bundle publishes all four environments to the `sandbox/developer-linux-64` branch through `.github/workflows/publish-sandbox.yml`; restore a machine from that branch with `./restore.sh` (`PIXI_SANDBOX_BUNDLE` selects a bundle when several share a platform). The publisher needs `contents: write`. The Release workflow grants the same permission only to its manual GitHub release job.
+
+The [Release workflow](.github/workflows/release.yml) builds candidate Python and QGIS plugin artifacts. A manual dispatch on `main` can publish those tested artifacts to GitHub Releases; see [release instructions](docs/reproducibility.md#candidate-builds-and-github-releases). It publishes neither to a package index nor to the QGIS plugin repository.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development checks, adding benchmark tasks, and running suites.
 
 ## Scope and provenance
 

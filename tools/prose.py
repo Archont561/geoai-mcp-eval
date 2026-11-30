@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tasknest import ToolContext, tool
 
-PROSE_TARGETS = ["README.md", "AGENTS.md", "docs", "experiment/features"]
+PROSE_TARGETS = ["README.md", "CONTRIBUTING.md", "AGENTS.md", "docs", "experiment/features"]
 
 
 @tool(description="Lint Markdown and MDX prose with Vale style presets.")
