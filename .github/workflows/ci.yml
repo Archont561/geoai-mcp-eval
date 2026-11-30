@@ -39,6 +39,9 @@ jobs:
       - name: Run repository policies (alint)
         run: pixi run tools run alint
 
+      - name: Check generated README snapshots
+        run: pixi run tools run readmes_check
+
       - name: Lint Markdown and MDX (rumdl)
         run: pixi run tools run md
 

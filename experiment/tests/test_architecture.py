@@ -1289,3 +1289,23 @@ def test_existing_release_tag_must_target_the_built_commit(monkeypatch: object) 
     )
     publish_release._create_tag(ctx, "v0.1.0", "expected")
     ctx.run.assert_not_called()
+
+
+def test_generated_readmes_match_their_templates() -> None:
+    """Both checked-in README snapshots must be reproducible from their templates."""
+    from tools._readmes import render_readmes
+
+    for path, content in render_readmes(REPO_ROOT).items():
+        assert path.read_text() == content
+
+
+def test_readme_renderer_rejects_unsupported_template_syntax(tmp_path: Path) -> None:
+    import pytest
+
+    from tools._readmes import render_readmes
+
+    (tmp_path / "pixi.toml").write_text('[workspace]\nname = "example"\n')
+    (tmp_path / "templates").mkdir()
+    (tmp_path / "templates/README.md.j2").write_text("{{ unexpected }}")
+    with pytest.raises(ValueError, match="Unsupported template expression"):
+        render_readmes(tmp_path)

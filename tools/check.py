@@ -6,7 +6,7 @@ from tasknest import tool
 
 
 @tool(
-    depends=["alint", "lint", "clean_code", "architecture", "test", "md"],
+    depends=["alint", "lint", "clean_code", "architecture", "test", "md", "readmes_check"],
     description="Run the offline-friendly repository quality gate.",
 )
 def check() -> None:

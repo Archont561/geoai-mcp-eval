@@ -20,7 +20,7 @@ Build and validate unpublished Python and QGIS plugin artifacts.
 
 ### `pixi run tools run check` (`check`)
 Run the offline-friendly repository quality gate.
-- Depends: alint, lint, clean_code, architecture, test, md
+- Depends: alint, lint, clean_code, architecture, test, md, readmes_check
 
 ### `pixi run tools run clean_code` (`clean_code`)
 Fail on any rude Clean Code (CC, C901) violation in production Python code.
@@ -76,6 +76,12 @@ Lint Markdown and MDX prose with Vale style presets.
 
 ### `pixi run tools run publish_release` (`publish_release`)
 Publish verified build artifacts to a GitHub release.
+
+### `pixi run tools run readmes_check` (`readmes_check`)
+Check generated README snapshots match their templates.
+
+### `pixi run tools run readmes_write` (`readmes_write`)
+Regenerate the repository and QGIS plugin README snapshots.
 
 ### `pixi run tools run relock_verdict` (`relock_verdict`)
 Test relock verdict handling with a mocked GitHub Actions context.
