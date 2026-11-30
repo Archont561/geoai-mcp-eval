@@ -27,7 +27,7 @@ Verify remote-ollama SSH tunnel, poll /v1/models digest, and run one tiny comple
 - Marks: workflow
 
 ### `pixi run tools run experiment harvest` (`experiment.harvest`)
-Merge cell outputs, re-run the oracle gate, and assert completeness.
+Merge cell outputs, run the oracle gate, assert completeness, and pack RunArchive zip.
 - Marks: ci, workflow
 
 ### `pixi run tools run experiment model` (`experiment.model`)
@@ -36,6 +36,10 @@ Start Ollama, pull the pinned model, and record its digest.
 
 ### `pixi run tools run experiment preflight` (`experiment.preflight`)
 Validate the pilot task suite and pin the run environment.
+- Marks: ci, workflow
+
+### `pixi run tools run experiment prune-ci` (`experiment.prune-ci`)
+Delete intermediate CI handoff artifacts after the final RunArchive bundle upload succeeds.
 - Marks: ci, workflow
 
 ### `pixi run tools run experiment run` (`experiment.run`)
@@ -66,6 +70,9 @@ Lint Markdown and MDX files with rumdl.
 
 ### `pixi run tools run prose` (`prose`)
 Lint Markdown and MDX prose with Vale style presets.
+
+### `pixi run tools run relock_verdict` (`relock_verdict`)
+Test relock verdict handling with a mocked GitHub Actions context.
 
 ### `pixi run tools run serve_patched` (`serve_patched`)
 Serve the patched MyST build statically on port 8888.

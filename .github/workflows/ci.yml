@@ -33,6 +33,9 @@ jobs:
       - name: Lint workflow files (actionlint)
         run: pixi run tools run actions
 
+      - name: Test relock verdict behavior
+        run: pixi run tools run relock_verdict
+
       - name: Run repository policies (alint)
         run: pixi run tools run alint
 
