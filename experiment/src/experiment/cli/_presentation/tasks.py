@@ -1,5 +1,6 @@
 """Human-readable task presentation."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from rich.console import Console
@@ -7,11 +8,21 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from experiment.cli._presentation._registry import renderer
 from experiment.domain.task import Task
 
 
-def print_tasks(console: Console, suite_tasks: list[Task]) -> None:
+@dataclass(frozen=True)
+class TaskListView:
+    """Tasks rendered as the CLI benchmark table."""
+
+    tasks: list[Task]
+
+
+@renderer(TaskListView, console="wide")
+def render_tasks(console: Console, view: TaskListView) -> None:
     """Display task metadata as a terminal table."""
+    suite_tasks = view.tasks
     table = Table(title=f"Benchmark tasks ({len(suite_tasks)})", header_style="bold cyan")
     table.add_column("id", no_wrap=True)
     for col in ("family", "tier", "expressible", "contamination", "assertions", "traps"):
@@ -29,8 +40,18 @@ def print_tasks(console: Console, suite_tasks: list[Task]) -> None:
     console.print(table)
 
 
-def print_task_detail(console: Console, path: Path, task: Task) -> None:
+@dataclass(frozen=True)
+class TaskDetailView:
+    """A task and its source path, rendered as a detail panel."""
+
+    path: Path
+    task: Task
+
+
+@renderer(TaskDetailView, console="wide")
+def render_task_detail(console: Console, view: TaskDetailView) -> None:
     """Display one task's prompt, metadata and oracle assertions."""
+    path, task = view.path, view.task
     assertion_lines = "\n".join(
         f"  - {a.get('id', '?')} ({a.get('type', '?')})" for a in task.oracle.assertions
     )

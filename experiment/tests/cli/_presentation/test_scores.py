@@ -6,7 +6,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from rich.console import Console
 
-from experiment.cli._presentation.scores import print_score_table
+from experiment.cli._output import CliOutput
 from experiment.services.reports import CellSummary, CheckView, RunSummary
 
 
@@ -33,7 +33,7 @@ def test_print_score_table_renders_summary(task_id: str) -> None:
         passed=1,
         total=1,
     )
-    print_score_table(console, summary)
+    CliOutput(standard=console).print(summary)
     rendered = console.export_text()
     assert task_id in rendered
     assert "1/1 trials oracle-passed" in rendered

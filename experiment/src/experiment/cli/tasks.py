@@ -6,17 +6,14 @@ import json
 from pathlib import Path
 
 import typer
-from rich.console import Console
 from rich.text import Text
 
 from experiment.cli._context import get_context
 from experiment.cli._defaults import TASK_SUITE_ROOT
-from experiment.cli._presentation.tasks import print_task_detail, print_tasks
+from experiment.cli._presentation.tasks import TaskDetailView, TaskListView
 from experiment.services.tasks import TaskNotFoundError
 
 app = typer.Typer(help="List, inspect, and validate benchmark tasks.")
-console = Console(no_color=True, highlight=False, markup=False)
-rich_console = Console(highlight=False, width=120)
 
 ROOT_OPTION = typer.Option(TASK_SUITE_ROOT, "--root", help="Task suite root directory")
 JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
@@ -47,7 +44,7 @@ def list_tasks(  # noqa: CC108
     if as_json:
         typer.echo(json.dumps(_task_json_rows(suite_tasks), indent=2))
         return
-    print_tasks(rich_console, suite_tasks)
+    get_context(ctx).output.print(TaskListView(suite_tasks))
 
 
 def _task_detail_payload(path: Path, task: object) -> dict[str, object]:
@@ -82,7 +79,7 @@ def show(
     if as_json:
         typer.echo(json.dumps(_task_detail_payload(path, task), indent=2, sort_keys=True))
         return
-    print_task_detail(rich_console, path, task)
+    get_context(ctx).output.print(TaskDetailView(path, task))
 
 
 @app.command()
@@ -101,7 +98,7 @@ def validate(ctx: typer.Context, root: Path = ROOT_OPTION, as_json: bool = JSON_
             raise typer.Exit(code=1)
         return
     if report.passed:
-        console.print(
+        get_context(ctx).output.plain.print(
             Text(
                 f"Task suite valid: {report.task_count} tasks; pilot traps covered: "
                 f"{', '.join(sorted(report.traps_found))}"
@@ -109,5 +106,5 @@ def validate(ctx: typer.Context, root: Path = ROOT_OPTION, as_json: bool = JSON_
         )
         return
     for issue in report.issues:
-        console.print(Text(f"ERROR: {issue}"))
+        get_context(ctx).output.plain.print(Text(f"ERROR: {issue}"))
     raise typer.Exit(code=1)

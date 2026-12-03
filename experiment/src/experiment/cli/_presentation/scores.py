@@ -6,10 +6,12 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from experiment.cli._presentation._registry import renderer
 from experiment.services.reports import RunSummary
 
 
-def print_score_table(console: Console, summary: RunSummary) -> None:
+@renderer(RunSummary, console="standard")
+def render_score_table(console: Console, summary: RunSummary) -> None:
     """Render an oracle score table and pass-rate summary line."""
     table = Table(title="Oracle scores", header_style="bold cyan")
     for col in ("task", "arm", "status", "oracle", "checks"):

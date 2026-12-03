@@ -7,8 +7,6 @@ import json
 from pathlib import Path
 
 import typer
-from rich.console import Console
-from rich.panel import Panel
 from rich.text import Text
 
 from experiment.cli._context import get_context
@@ -18,6 +16,8 @@ from experiment.cli._presentation.environment import (
     print_mcp_ops,
     print_mcp_selftest,
     print_qgis_completed,
+    print_qgis_running,
+    print_qgis_unavailable,
     print_qgis_versions,
 )
 from experiment.domain.backend import BackendCheckExitCode
@@ -32,7 +32,6 @@ from experiment.services.qgis import (
 app = typer.Typer(help="Preflight checks, model pinning, MCP probes, and PyQGIS sandbox.")
 _qgis_app = typer.Typer(help="PyQGIS sandbox: check availability, run scripts scrubbed.")
 app.add_typer(_qgis_app, name="qgis")
-console = Console(highlight=False)
 
 RUN_ID_OPT = typer.Option(
     "", "--run-id", envvar=["EXPERIMENT_RUN_ID", "RUN_ID"], help="Run identifier"
@@ -166,7 +165,7 @@ def show_config(
     if as_json:
         typer.echo(json.dumps(snapshot, indent=2, sort_keys=True))
         return
-    print_config(console, snapshot)
+    print_config(get_context(ctx).output.standard, snapshot)
 
 
 @app.command("mcp-ops")
@@ -177,7 +176,7 @@ def mcp_ops(ctx: typer.Context, as_json: bool = JSON_OPTION) -> None:
         payload = [{"name": name, "summary": summary} for name, summary in ops]
         typer.echo(json.dumps(payload, indent=2))
         return
-    print_mcp_ops(console, ops)
+    print_mcp_ops(get_context(ctx).output.standard, ops)
 
 
 @app.command("mcp-selftest")
@@ -188,32 +187,7 @@ def mcp_selftest(ctx: typer.Context, as_json: bool = JSON_OPTION) -> None:
         payload = [{"step": step, "result": res, "detail": detail} for step, res, detail in rows]
         typer.echo(json.dumps(payload, indent=2))
         return
-    print_mcp_selftest(console, rows)
-
-
-def _qgis_remediation() -> str:
-    return "\n".join(
-        [
-            "PyQGIS is not importable from this interpreter.",
-            "The sandbox is the pixi `sandbox` feature (linux-64):",
-            "it ships qgis 4.2, ollama, qgis-sdk from conda-forge.",
-            "",
-            '  pixi run -e sandbox python -c "import qgis.core; print(qgis.core.QGIS_VERSION)"',
-            "",
-            "or:  pixi shell -e sandbox   then re-run `env qgis check`.",
-            "In CI: ./.github/actions/setup with input environment: sandbox.",
-        ]
-    )
-
-
-def _print_qgis_unavailable() -> None:
-    console.print(
-        Panel(
-            Text(_qgis_remediation(), style="yellow"),
-            title="PyQGIS unavailable",
-            border_style="yellow",
-        )
-    )
+    print_mcp_selftest(get_context(ctx).output.standard, rows)
 
 
 @_qgis_app.command("check")
@@ -226,9 +200,9 @@ def qgis_check(ctx: typer.Context, as_json: bool = JSON_OPTION) -> None:
             raise typer.Exit(code=3)
         return
     if versions is None:
-        _print_qgis_unavailable()
+        print_qgis_unavailable(get_context(ctx).output.standard)
         raise typer.Exit(code=3)
-    print_qgis_versions(console, versions)
+    print_qgis_versions(get_context(ctx).output.standard, versions)
 
 
 @_qgis_app.command("run")
@@ -242,23 +216,19 @@ def qgis_run(
     try:
         get_context(ctx).qgis.prepare_script(script, artifacts_dir)
     except ScriptNotFoundError:
-        console.print(Text(f"missing script: {script}", style="red"))
+        get_context(ctx).output.standard.print(Text(f"missing script: {script}", style="red"))
         raise typer.Exit(code=2) from None
     except QgisUnavailableError:
-        _print_qgis_unavailable()
+        print_qgis_unavailable(get_context(ctx).output.standard)
         raise typer.Exit(code=3) from None
-    console.print(
-        Panel(
-            Text(f"{script}\ncwd={artifacts_dir}\ntimeout={timeout_s}s", style="bold"),
-            title="PyQGIS sandbox — running",
-            border_style="blue",
-        )
-    )
+    print_qgis_running(get_context(ctx).output.standard, script, artifacts_dir, timeout_s)
     try:
         completed = get_context(ctx).qgis.run_script(script, artifacts_dir, timeout_s)
     except SandboxTimeoutError:
-        console.print(Text(f"script timed out after {timeout_s}s", style="red"))
+        get_context(ctx).output.standard.print(
+            Text(f"script timed out after {timeout_s}s", style="red")
+        )
         raise typer.Exit(code=4) from None
-    print_qgis_completed(console, completed)
+    print_qgis_completed(get_context(ctx).output.standard, completed)
     if completed.returncode != 0:
         raise typer.Exit(code=completed.returncode)

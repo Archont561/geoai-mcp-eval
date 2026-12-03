@@ -1,6 +1,7 @@
 """Terminal presentation for environment and infrastructure checks."""
 
 import json
+from pathlib import Path
 from typing import Any
 
 from rich.console import Console
@@ -60,3 +61,38 @@ def print_qgis_completed(console: Console, completed: SandboxRunResult) -> None:
         console.print(
             Panel(Text(completed.stderr[-4000:], style="red"), title="stderr", border_style="red")
         )
+
+
+def _qgis_remediation() -> str:
+    return "\n".join(
+        [
+            "PyQGIS is not importable from this interpreter.",
+            "The sandbox is the pixi `sandbox` feature (linux-64):",
+            "it ships qgis 4.2, ollama, qgis-sdk from conda-forge.",
+            "",
+            '  pixi run -e sandbox python -c "import qgis.core; print(qgis.core.QGIS_VERSION)"',
+            "",
+            "or:  pixi shell -e sandbox   then re-run `env qgis check`.",
+            "In CI: ./.github/actions/setup with input environment: sandbox.",
+        ]
+    )
+
+
+def print_qgis_unavailable(console: Console) -> None:
+    console.print(
+        Panel(
+            Text(_qgis_remediation(), style="yellow"),
+            title="PyQGIS unavailable",
+            border_style="yellow",
+        )
+    )
+
+
+def print_qgis_running(console: Console, script: Path, artifacts_dir: Path, timeout_s: int) -> None:
+    console.print(
+        Panel(
+            Text(f"{script}\ncwd={artifacts_dir}\ntimeout={timeout_s}s", style="bold"),
+            title="PyQGIS sandbox — running",
+            border_style="blue",
+        )
+    )

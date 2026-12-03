@@ -7,21 +7,18 @@ from typing import Literal
 
 import typer
 from pydantic import BaseModel, ConfigDict
-from rich.console import Console
-from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.text import Text
 
 from experiment.cli._context import CliContext, get_context
 from experiment.cli._defaults import CONFIG, RUN_TASK_ROOT
-from experiment.cli._presentation.scores import print_score_table
+from experiment.cli._presentation.runs import run_banner
 from experiment.domain.run import Arm
 from experiment.services.archive import PackOptions
 from experiment.services.runs import RunSpec, RunSpecError, RunSpecInput, RunSummary
 from experiment.services.workflow import WorkflowCellSpec
 
 app = typer.Typer(help="Execute experiment trials per paradigm or run a quick smoke probe.")
-console = Console(highlight=False)
 
 ROOT_OPTION = typer.Option(RUN_TASK_ROOT, "--root", help="Task suite root directory")
 DRIVER_OPTION = typer.Option(
@@ -115,29 +112,11 @@ class _RunOptions(BaseModel):
     pack_zip: bool
 
 
-def _run_banner(spec: RunSpec, out: Path, services: CliContext) -> Panel:
-    return Panel(
-        Text.assemble(
-            ("driver=", "bold"),
-            (spec.driver, "cyan"),
-            ("  model=", "bold"),
-            (services.runs.model_label(spec.driver, spec.model), "cyan"),
-            ("  arms=", "bold"),
-            (",".join(spec.arms), "cyan"),
-            ("\nOutput: ", "bold"),
-            (str(out), "magenta"),
-            ("\nPROTOTYPE — pipeline verification only, not a study result.", "yellow"),
-        ),
-        title="experiment · run",
-        border_style="blue",
-    )
-
-
 def _run_with_progress(root: Path, spec: RunSpec, out: Path, services: CliContext) -> RunSummary:
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
-        console=console,
+        console=services.output.standard,
         transient=True,
     ) as progress:
         overall = progress.add_task("trials …", total=None)
@@ -166,12 +145,14 @@ def _execute_run(opts: _RunOptions, services: CliContext) -> None:
     except RunSpecError as exc:
         raise typer.BadParameter(str(exc)) from exc
     out = services.runs.resolve_output_dir(opts.output_dir)
-    console.print(_run_banner(spec, out, services))
+    services.output.standard.print(
+        run_banner(spec, out, services.runs.model_label(spec.driver, spec.model))
+    )
     summary = _run_with_progress(opts.root, spec, out, services)
-    print_score_table(console, summary)
+    services.output.print(summary)
     if opts.pack_zip:
         _, zip_path = services.archive.pack_archive(PackOptions(source_dir=out))
-        console.print(Text(f"Archive written: {zip_path}", style="green"))
+        services.output.standard.print(Text(f"Archive written: {zip_path}", style="green"))
     if any(cell.status != "ok" for cell in summary.cells):
         raise typer.Exit(code=1)
 

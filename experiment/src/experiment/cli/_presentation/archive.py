@@ -4,10 +4,12 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from experiment.cli._presentation._registry import renderer
 from experiment.services.reports import ArchiveOverview
 
 
-def print_archive_overview(console: Console, overview: ArchiveOverview) -> None:
+@renderer(ArchiveOverview, console="standard")
+def render_archive_overview(console: Console, overview: ArchiveOverview) -> None:
     """Display trials and the archive aggregate metrics."""
     table = Table(
         title=f"RunArchive · {overview.run_id} ({overview.stage})",

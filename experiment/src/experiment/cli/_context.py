@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
 import typer
 
+from experiment.cli._output import CliOutput
 from experiment.domain.run import ExperimentRun
 from experiment.domain.task import Task
 from experiment.domain.task_validation import ValidationReport
@@ -132,6 +133,7 @@ class CliContext:
     backend: BackendService
     mcp: McpService
     qgis: QgisService
+    output: CliOutput = field(default_factory=CliOutput)
 
 
 def get_context(ctx: typer.Context) -> CliContext:
