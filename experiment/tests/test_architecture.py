@@ -20,7 +20,11 @@ from pathlib import Path
 
 import pytest
 
-from tools.architecture import check_cli_service_imports, cli_service_import_violations
+from tools.architecture import (
+    check_cli_service_imports,
+    cli_command_file_violations,
+    cli_service_import_violations,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -519,15 +523,48 @@ BDD_MODULE_COVERAGE = {
     "cli/_help.py": "command-line.feature",
     "cli/_standalone.py": "command-line.feature",
     "cli/_wiring.py": "command-line.feature",
+    "cli/env/_app.py": "backend-preflight.feature",
+    "cli/env/_backend_codes.py": "backend-preflight.feature",
+    "cli/env/_options.py": "backend-preflight.feature",
+    "cli/env/backend_check.py": "backend-preflight.feature",
+    "cli/env/mcp_ops.py": "backend-preflight.feature",
+    "cli/env/mcp_selftest.py": "backend-preflight.feature",
+    "cli/env/model.py": "backend-preflight.feature",
+    "cli/env/preflight.py": "backend-preflight.feature",
+    "cli/env/qgis/_app.py": "qgis-sandbox.feature",
+    "cli/env/qgis/check.py": "qgis-sandbox.feature",
+    "cli/env/qgis/run.py": "qgis-sandbox.feature",
+    "cli/env/show_config.py": "backend-preflight.feature",
+    "cli/run/_app.py": "prototype-runs.feature",
+    "cli/run/_execution.py": "prototype-runs.feature",
+    "cli/run/_options.py": "prototype-runs.feature",
+    "cli/run/all.py": "prototype-runs.feature",
+    "cli/run/codegen.py": "prototype-runs.feature",
+    "cli/run/mcp.py": "prototype-runs.feature",
+    "cli/run/smoke.py": "prototype-runs.feature",
+    "cli/run/trial.py": "prototype-runs.feature",
+    "cli/tasks/_app.py": "pilot-suite.feature",
+    "cli/tasks/_helpers.py": "pilot-suite.feature",
+    "cli/tasks/_options.py": "pilot-suite.feature",
+    "cli/tasks/list_tasks.py": "pilot-suite.feature",
+    "cli/tasks/show.py": "pilot-suite.feature",
+    "cli/tasks/validate.py": "pilot-suite.feature",
+    "cli/score/_app.py": "oracle-grading.feature",
+    "cli/score/_options.py": "oracle-grading.feature",
+    "cli/score/determinism.py": "oracle-grading.feature",
+    "cli/score/evaluate.py": "oracle-grading.feature",
+    "cli/score/show.py": "oracle-grading.feature",
+    "cli/archive/_app.py": "run-archives.feature",
+    "cli/archive/_helpers.py": "run-archives.feature",
+    "cli/archive/_options.py": "run-archives.feature",
+    "cli/archive/inspect.py": "run-archives.feature",
+    "cli/archive/pack.py": "run-archives.feature",
+    "cli/archive/prune_ci.py": "run-archives.feature",
+    "cli/archive/summary.py": "run-archives.feature",
     "cli/_presentation/archive.py": "run-archives.feature",
     "cli/_presentation/environment.py": "backend-preflight.feature",
     "cli/_presentation/runs.py": "prototype-runs.feature",
     "cli/_presentation/tasks.py": "pilot-suite.feature",
-    "cli/archive.py": "run-archives.feature",
-    "cli/env.py": "backend-preflight.feature",
-    "cli/run.py": "prototype-runs.feature",
-    "cli/score.py": "oracle-grading.feature",
-    "cli/tasks.py": "pilot-suite.feature",
     "services/archive_support/archive_notices.py": "run-archives.feature",
     "services/mcp_selftest.py": "prototype-runs.feature",
     "services/pilot.py": "pilot-suite.feature",
@@ -1441,7 +1478,7 @@ def test_cli_only_imports_service_types_outside_composition(tmp_path: Path) -> N
         "from experiment.services.runs import *",
     ):
         assert cli_service_import_violations(bad_import)
-        command = target / "tasks.py"
+        command = target / "tasks" / "list_tasks.py"
         original = command.read_text(encoding="utf-8")
         command.write_text(original + "\n" + bad_import + "\n", encoding="utf-8")
         with pytest.raises(ValueError, match="CLI imports service implementations"):
@@ -1450,3 +1487,16 @@ def test_cli_only_imports_service_types_outside_composition(tmp_path: Path) -> N
     assert not cli_service_import_violations(
         "from experiment.services.tasks import TaskNotFoundError as MissingTask"
     )
+
+
+def test_command_file_gate_rejects_extra_handlers(tmp_path: Path) -> None:
+    """Mutation check: a command file cannot hide another public handler."""
+    cli = REPO_ROOT / "experiment/src/experiment/cli"
+    assert not cli_command_file_violations(cli)
+    target = tmp_path / "env" / "qgis"
+    target.mkdir(parents=True)
+    module = target / "run.py"
+    module.write_text("def first(): pass\n", encoding="utf-8")
+    assert not cli_command_file_violations(tmp_path)
+    module.write_text("def first(): pass\ndef second(): pass\n", encoding="utf-8")
+    assert cli_command_file_violations(tmp_path) == ["env/qgis/run.py"]

@@ -155,7 +155,11 @@ paths changed; the review and session core remains independent of QGIS imports.
 
 The public entry points remain `python -m experiment`, the installed experiment
 command, and the Tasknest workflow commands. The entry point builds a root app with the loader factory, which discovers
-non-private command modules in sorted order. The current inventory is:
+non-private top-level command packages in sorted order. Each group uses an explicit
+registration module and keeps each command handler in its own file; the nested
+`env qgis` group follows the same convention. Internal command implementation
+paths changed from modules to packages, while group-level exports remain available.
+The current inventory is:
 
 | Group | Commands | Capabilities |
 | --- | --- | --- |
