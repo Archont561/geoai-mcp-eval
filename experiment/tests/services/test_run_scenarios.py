@@ -86,7 +86,7 @@ def missing_pilot_model(monkeypatch: pytest.MonkeyPatch) -> dict:
 
 @when("the researcher prepares the model for a pilot run")
 def prepare_pilot_model(pilot_model: dict) -> None:
-    from experiment.services.workflow_pilot import resolve_pilot_digest
+    from experiment.services.workflow_support.workflow_pilot import resolve_pilot_digest
 
     if pilot_model["fails"]:
         with pytest.raises(RuntimeError) as failure:

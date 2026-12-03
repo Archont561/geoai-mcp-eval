@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from experiment.services.workflow_pilot import WorkflowCellSpec
+from experiment.services.workflow_support.workflow_pilot import WorkflowCellSpec
 
 
 @given(

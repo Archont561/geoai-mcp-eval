@@ -316,7 +316,12 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
         ),
     ):
         _assert_shipped_contract_bites(tmp_path, package, source, contract, violation)
-    for name in ("run_workflow", "trial_workflow", "scoring_workflow", "archive_workflow"):
+    for name in (
+        "run_support/run_workflow",
+        "run_support/trial_workflow",
+        "scoring_workflow",
+        "archive_support/archive_workflow",
+    ):
         _assert_workflow_contract_bites(
             tmp_path,
             name,
@@ -324,7 +329,7 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
             "experiment.adapters.run_store",
         )
     _assert_workflow_contract_bites(
-        tmp_path, "run_workflow", "from experiment.cli import run", "experiment.cli.run"
+        tmp_path, "run_support/run_workflow", "from experiment.cli import run", "experiment.cli.run"
     )
     _assert_workflow_contract_bites(
         tmp_path,
@@ -513,7 +518,7 @@ BDD_MODULE_COVERAGE = {
     "cli/run.py": "prototype-runs.feature",
     "cli/score.py": "oracle-grading.feature",
     "cli/tasks.py": "pilot-suite.feature",
-    "services/archive_notices.py": "run-archives.feature",
+    "services/archive_support/archive_notices.py": "run-archives.feature",
     "services/mcp_selftest.py": "prototype-runs.feature",
     "services/pilot.py": "pilot-suite.feature",
     "services/qgis.py": "qgis-sandbox.feature",

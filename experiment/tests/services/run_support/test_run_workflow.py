@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from experiment.domain.task import Task
-from experiment.services.run_workflow import execute_trials
+from experiment.services.run_support.run_workflow import execute_trials
 from experiment.services.runners.ports import RunSpec
 
 
@@ -79,7 +79,7 @@ def test_task_loading_errors_stop_the_run(failure: str) -> None:
 def test_empty_run_writes_summary_and_manifest_through_ports(repetitions: int) -> None:
     from datetime import UTC, datetime
 
-    from experiment.services.run_workflow import RunContext, execute_run
+    from experiment.services.run_support.run_workflow import RunContext, execute_run
 
     class EmptyRun(FakeOperations):
         def __init__(self) -> None:
@@ -106,7 +106,7 @@ def test_empty_run_writes_summary_and_manifest_through_ports(repetitions: int) -
 
 @given(rep=st.integers(min_value=1, max_value=5))
 def test_cell_setup_injects_transcript_and_execution(rep: int) -> None:
-    from experiment.services.run_workflow import CellSelection, RunContext, run_one_cell
+    from experiment.services.run_support.run_workflow import CellSelection, RunContext, run_one_cell
 
     class CellPorts:
         def __init__(self) -> None:

@@ -1,4 +1,4 @@
-"""Unit tests for ``experiment.services.run_spec``."""
+"""Unit tests for ``experiment.services.run_support.run_spec``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from experiment.services.run_spec import RunSpecError, RunSpecInput, parse_enforce, parse_run_spec
+from experiment.services.run_support.run_spec import (
+    RunSpecError,
+    RunSpecInput,
+    parse_enforce,
+    parse_run_spec,
+)
 
 
 @given(
