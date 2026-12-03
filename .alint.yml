@@ -92,6 +92,17 @@ rules:
     level: error
     message: "A smoke test must live under experiment/tests/ so `experiment/` remains the Python source root."
 
+  - id: forbid-markdown-in-source-trees
+    kind: file_absent
+    paths:
+      - "experiment/src/**/*.[mM][dD]"
+      - "experiment/tests/**/*.[mM][dD]"
+      - "experiment-qgis-plugin/experiment_plugin/**/*.[mM][dD]"
+      - "experiment-qgis-plugin/tests/**/*.[mM][dD]"
+      - "tools/**/*.[mM][dD]"
+    level: error
+    message: "Keep explanatory Markdown in docs/ or backlog/, not source and test trees."
+
   - id: require-experiment-features
     kind: file_exists
     paths: experiment/features/README.md
