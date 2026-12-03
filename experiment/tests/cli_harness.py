@@ -238,8 +238,8 @@ def cli_context_factory() -> Callable[[], CliContext]:
         ScoringService,
         TasksService,
         WorkflowService,
+        build_defaults,
     )
-    from experiment.cli._wiring import build_defaults
 
     def make() -> CliContext:
         return CliContext(

@@ -4,7 +4,7 @@ title: Resolve CLI configuration defaults through root invocation context
 status: Done
 assignee: []
 created_date: '2026-12-03T19:43:00Z'
-updated_date: '2026-12-03T21:03:00Z'
+updated_date: '2026-12-03T21:42:00Z'
 labels:
   - refactor
   - cli
@@ -16,7 +16,6 @@ references:
   - experiment/src/experiment/cli/_defaults.py
   - experiment/src/experiment/cli/_context.py
   - experiment/src/experiment/cli/_loader.py
-  - experiment/src/experiment/cli/_wiring.py
   - docs/study/application-composition.md
 ordinal: 45000
 ---

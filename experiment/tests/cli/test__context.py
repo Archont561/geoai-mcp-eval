@@ -141,7 +141,7 @@ def test_factory_initializes_context_once_at_root(
     context.qgis.qgis_versions.return_value = {"qgis": "test"}
     first, second = create_app(), create_app()
     assert first is not second
-    with patch("experiment.cli._wiring.build_context", return_value=context) as build:
+    with patch("experiment.cli._context.build_context", return_value=context) as build:
         result = cli.invoke(first, command)
         assert result.exit_code == 0, result.output
         build.assert_called_once_with()
@@ -277,7 +277,7 @@ def test_task_output_uses_wide_and_plain_consoles_and_errors_remain_on_stderr(
 
 @given(unused=st.booleans())
 def test_production_contexts_have_independent_consoles(unused: bool) -> None:
-    from experiment.cli._wiring import build_context
+    from experiment.cli._context import build_context
 
     first = build_context()
     second = build_context()

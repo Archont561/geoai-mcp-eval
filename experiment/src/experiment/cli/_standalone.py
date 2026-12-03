@@ -3,9 +3,8 @@
 from typer import _click as click
 from typer.core import TyperGroup
 
-from experiment.cli._context import CliContext
+from experiment.cli._context import CliContext, build_defaults
 from experiment.cli._invocation_defaults import merge_default_maps
-from experiment.cli._wiring import build_defaults
 from experiment.services.config import ConfigError
 
 

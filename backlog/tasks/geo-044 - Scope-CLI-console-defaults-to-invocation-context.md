@@ -4,7 +4,7 @@ title: Scope CLI console defaults to invocation context
 status: Done
 assignee: []
 created_date: '2026-12-03T19:43:00Z'
-updated_date: '2026-12-03T19:51:00Z'
+updated_date: '2026-12-03T21:42:00Z'
 labels:
   - refactor
   - cli
@@ -13,7 +13,6 @@ dependencies:
   - GEO-043
 references:
   - experiment/src/experiment/cli/_context.py
-  - experiment/src/experiment/cli/_wiring.py
   - experiment/src/experiment/cli/_presentation
   - docs/study/application-composition.md
 ordinal: 44000

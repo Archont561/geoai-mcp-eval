@@ -160,9 +160,9 @@ def test_trial_alias_keeps_its_literal_defaults(
 def test_root_resolves_defaults_once(cli: CliRunner, monkeypatch, root_help: bool) -> None:
     from unittest.mock import patch
 
-    from experiment.cli._wiring import build_defaults
+    from experiment.cli._context import build_defaults
 
-    with patch("experiment.cli._wiring.build_defaults", wraps=build_defaults) as build:
+    with patch("experiment.cli._context.build_defaults", wraps=build_defaults) as build:
         args = ["--help"] if root_help else ["env", "qgis", "run", "--help"]
         result = cli.invoke(app, args)
         assert result.exit_code == 0, result.output

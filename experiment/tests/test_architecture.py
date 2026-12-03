@@ -21,7 +21,9 @@ from pathlib import Path
 import pytest
 
 from tools.architecture import (
+    check_cli_command_context_imports,
     check_cli_service_imports,
+    cli_command_context_violations,
     cli_command_file_violations,
     cli_service_import_violations,
 )
@@ -523,7 +525,6 @@ BDD_MODULE_COVERAGE = {
     "cli/_help.py": "command-line.feature",
     "cli/_common_options.py": "command-line.feature",
     "cli/_standalone.py": "command-line.feature",
-    "cli/_wiring.py": "command-line.feature",
     "cli/env/_app.py": "backend-preflight.feature",
     "cli/env/_backend_codes.py": "backend-preflight.feature",
     "cli/env/_options.py": "backend-preflight.feature",
@@ -1501,3 +1502,25 @@ def test_command_file_gate_rejects_extra_handlers(tmp_path: Path) -> None:
     assert not cli_command_file_violations(tmp_path)
     module.write_text("def first(): pass\ndef second(): pass\n", encoding="utf-8")
     assert cli_command_file_violations(tmp_path) == ["env/qgis/run.py"]
+
+
+def test_command_context_boundary_rejects_composition_imports(tmp_path: Path) -> None:
+    """Commands must use only the context accessor, even after moving composition."""
+    cli = REPO_ROOT / "experiment/src/experiment/cli"
+    check_cli_command_context_imports(cli)
+    command = tmp_path / "run" / "mcp.py"
+    command.parent.mkdir()
+    for bad in (
+        "from experiment.cli._context import initialize_context",
+        "from experiment.cli._context import build_context",
+        "from experiment.cli._context import build_defaults",
+        "from experiment.cli._context import *",
+        "import experiment.cli._context as context",
+        "from experiment.cli import _context",
+        "from .._context import initialize_context",
+    ):
+        assert cli_command_context_violations(bad)
+        command.write_text(bad, encoding="utf-8")
+        with pytest.raises(ValueError, match="Command modules import context composition"):
+            check_cli_command_context_imports(tmp_path)
+    assert not cli_command_context_violations("from experiment.cli._context import get_context")
