@@ -30,7 +30,6 @@ select = [
 ]
 # Exclude a few rules that are too opinionated for a research / prototype codebase.
 ignore = [
-    "CC003",  # __init__.py missing __all__ — package markers intentionally minimal
     "CC901",  # Missing docstring — not all helpers need docstrings in prototype code
     "CC907",  # Empty docstring
     "E501",   # Line too long — kept at project default but flagged selectively
@@ -40,6 +39,15 @@ ignore = [
 [tool.rude.rules.CC001]
 # Keep modules to 400 lines unless an explicit exception is documented.
 max_lines = 400
+
+[tool.rude.rules.CC002]
+exclude_tests = false
+
+[tool.rude.rules.CC003]
+# Even marker packages must explicitly declare their public API.
+allow_empty = false
+exclude_tests = false
+require_reexports_in_all = true
 
 [tool.rude.rules.CC101]
 # Keep functions to 30 lines unless an explicit exception is documented.

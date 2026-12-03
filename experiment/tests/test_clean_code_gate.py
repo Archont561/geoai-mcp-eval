@@ -56,3 +56,48 @@ def test_clean_code_gate_passes_on_clean_module(
     captured = capsys.readouterr()
     assert "Clean Code check passed" in captured.out
     assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    ("contents", "rule"),
+    [
+        ('"""Package marker."""\n', "CC003"),
+        ("from .thing import public\n", "CC003"),
+        ("from .thing import public\n\n__all__ = []\n", "CC003"),
+        ("def calculate():\n    return 1\n\n__all__ = ['calculate']\n", "CC002"),
+        ("from .thing import _private\n\n__all__ = ['_private']\n", "CC005"),
+    ],
+)
+def test_clean_code_gate_rejects_invalid_package_facades(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    contents: str,
+    rule: str,
+) -> None:
+    initializer = tmp_path / "__init__.py"
+    initializer.write_text(contents, encoding="utf-8")
+    mod = _load_clean_code_module()
+    monkeypatch.setattr(mod, "PRODUCTION_ROOTS", [str(initializer)])
+
+    with pytest.raises(SystemExit) as failure:
+        mod.clean_code()
+    assert failure.value.code == 1
+    assert rule in capsys.readouterr().err
+
+
+def test_clean_code_gate_checks_test_package_markers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = tmp_path / "clean.py"
+    good.write_text("def add(left, right):\n    return left + right\n", encoding="utf-8")
+    marker = tmp_path / "tests" / "__init__.py"
+    marker.parent.mkdir()
+    marker.write_text('"""A test package."""\n', encoding="utf-8")
+    mod = _load_clean_code_module()
+    monkeypatch.setattr(mod, "PRODUCTION_ROOTS", [str(good)])
+    monkeypatch.setattr(mod, "TEST_ROOTS", [str(marker.parent)])
+    with pytest.raises(SystemExit) as failure:
+        mod.clean_code()
+    assert failure.value.code == 1
+    assert "CC003" in capsys.readouterr().err

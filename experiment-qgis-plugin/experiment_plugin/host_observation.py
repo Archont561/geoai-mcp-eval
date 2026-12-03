@@ -249,9 +249,3 @@ def connect_host_hooks(
         failures.append(f"canvas: {exc}")
     _connect_processing_hook(session, connections, connected, failures)
     return connected, failures
-
-
-# Public aliases for plugin re-exports and host-hook unit tests.
-log_capped = _log_capped
-wire_canvas_hooks = _wire_canvas_hooks
-wire_project_hooks = _wire_project_hooks

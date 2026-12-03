@@ -9,20 +9,12 @@ from pathlib import Path
 from qgis_sdk import QgisSdkPlugin, menu
 from qgis_sdk.core import PluginContext
 
-from experiment_plugin import host_observation, panel
+from experiment_plugin import host_observation
 from experiment_plugin import review as session_review
 from experiment_plugin import session as baseline
+from experiment_plugin.panel import SessionPanelDialog
 from experiment_plugin.session_support import _state
 from experiment_plugin.session_support._session_ports import ObservationSubscription
-
-# Re-export compatibility helpers expected by tests and callers.
-MAX_EVENTS = host_observation.MAX_EVENTS
-_log_capped = host_observation.log_capped
-_wire_canvas_hooks = host_observation.wire_canvas_hooks
-_wire_project_hooks = host_observation.wire_project_hooks
-_connect_host_hooks = host_observation.connect_host_hooks
-_format_elapsed = panel.format_elapsed
-SessionPanelDialog = panel.SessionPanelDialog
 
 DEFAULT_TASK_ID = _state.DEFAULT_TASK_ID
 _ACTIVE = _state.ACTIVE
@@ -160,7 +152,7 @@ def _activate_session(
     _state.RUNTIME[_K_RESOURCES] = resources
     _ACTIVE[_K_SESSION] = session
     try:
-        connector = subscribe if subscribe is not None else _connect_host_hooks
+        connector = subscribe if subscribe is not None else host_observation.connect_host_hooks
         connected, failures = connector(session, resources.hooks)
         session.set_hook_status(connected, failures, processing_connected="processing" in connected)
         return _start_message(session, connected, failures)
