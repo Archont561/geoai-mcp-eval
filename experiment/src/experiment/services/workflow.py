@@ -19,6 +19,7 @@ from experiment.adapters.providers import ollama as ollama_adapter
 from experiment.adapters.runtime import subprocess_runner
 from experiment.adapters.storage import run_store
 from experiment.adapters.tasks.task_repository import discover_task_ids
+from experiment.domain.backend import DEFAULT_WORKFLOW_MODEL
 from experiment.services import scoring as scoring_service
 from experiment.services import tasks as tasks_service
 from experiment.services.workflow_support import workflow_pilot
@@ -92,7 +93,7 @@ def _pull_and_smoke(ollama_bin: str, model: str, run_dir: Path) -> tuple[str, st
     return digest, response_text[:80]
 
 
-def run_model(model: str = "qwen2.5:3b", run_id: str = "") -> tuple[str, str, Path]:
+def run_model(model: str = DEFAULT_WORKFLOW_MODEL, run_id: str = "") -> tuple[str, str, Path]:
     """Start Ollama, pull the pinned model, record digest, and prove one completion."""
     ollama_bin = subprocess_runner.which("ollama")
     if ollama_bin is None:

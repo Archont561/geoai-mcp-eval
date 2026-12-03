@@ -13,6 +13,7 @@ from tenacity import Retrying, retry_if_exception, stop_after_attempt, wait_expo
 
 from experiment.adapters.providers import backends
 from experiment.adapters.providers import ollama as ollama_adapter
+from experiment.adapters.providers._tool_calls import normalize_tool_calls
 from experiment.domain.backend import BackendError, BackendProfile
 from experiment.domain.prompts import ChatTurn
 
@@ -66,26 +67,6 @@ def normalize_messages_for_ollama(messages: list[dict[str, Any]]) -> list[dict[s
     return converted
 
 
-def _normalize_incoming_tool_calls(raw_calls: Any) -> list[dict[str, Any]]:
-    if not isinstance(raw_calls, list):
-        return []
-    out: list[dict[str, Any]] = []
-    for idx, call in enumerate(raw_calls, start=1):
-        call_dict = ollama_adapter.as_mapping(call)
-        func = ollama_adapter.as_mapping(call_dict.get("function"))
-        name = str(func.get("name") or "")
-        args = func.get("arguments")
-        raw_args = args if isinstance(args, str) else json.dumps(args or {}, sort_keys=True)
-        out.append(
-            {
-                "id": str(call_dict.get("id") or f"call_{idx}_{name}"),
-                "type": "function",
-                "function": {"name": name, "arguments": raw_args},
-            }
-        )
-    return out
-
-
 def _is_exact_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -115,7 +96,7 @@ def normalize_ollama_chat_response(response: Any) -> dict[str, Any]:
         "role": str(raw_msg.get("role") or "assistant"),
         "content": raw_msg.get("content"),
     }
-    tool_calls = _normalize_incoming_tool_calls(raw_msg.get("tool_calls"))
+    tool_calls = normalize_tool_calls(raw_msg.get("tool_calls"), ollama_adapter.as_mapping)
     if tool_calls:
         message["tool_calls"] = tool_calls
     payload: dict[str, Any] = {

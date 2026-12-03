@@ -13,6 +13,7 @@ from experiment.adapters.providers import ollama as ollama_adapter
 from experiment.adapters.runtime.harness_io import append_transcript
 from experiment.adapters.storage import run_store
 from experiment.adapters.tasks.task_repository import find_task_file, load_task
+from experiment.domain.backend import DEFAULT_WORKFLOW_MODEL
 from experiment.domain.run import Arm, Driver
 from experiment.services import runs as runs_service
 from experiment.services.runners.ports import TrialRequest
@@ -30,7 +31,7 @@ class WorkflowCellSpec(BaseModel):
     repetition: int = Field(default=1, ge=1)
     stage: Literal["smoke", "pilot"] = "smoke"
     enforce: Literal["N1", "N2", "N3", "N4"] = "N3"
-    model: str = "qwen2.5:3b"
+    model: str = DEFAULT_WORKFLOW_MODEL
     run_id: str = ""
     use_cache: bool = False
 

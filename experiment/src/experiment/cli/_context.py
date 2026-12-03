@@ -12,6 +12,7 @@ from typer import _click as click
 
 from experiment.cli._invocation_defaults import CliDefaults, merge_default_maps
 from experiment.cli._output import CliOutput
+from experiment.domain.backend import DEFAULT_WORKFLOW_MODEL
 from experiment.domain.run import ExperimentRun
 from experiment.domain.task import Task
 from experiment.domain.task_validation import ValidationReport
@@ -94,7 +95,9 @@ class WorkflowService(Protocol):
     def run_preflight(self, run_id: str = "") -> tuple[str, dict[str, str], Path]:
         """Run preflight."""
 
-    def run_model(self, model: str = "qwen2.5:3b", run_id: str = "") -> tuple[str, str, Path]:
+    def run_model(
+        self, model: str = DEFAULT_WORKFLOW_MODEL, run_id: str = ""
+    ) -> tuple[str, str, Path]:
         """Run model."""
 
     def run_workflow_cell(self, spec: WorkflowCellSpec) -> Path:

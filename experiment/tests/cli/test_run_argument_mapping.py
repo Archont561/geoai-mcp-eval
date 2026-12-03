@@ -111,3 +111,32 @@ def test_shared_model_option_keeps_environment_precedence(
     explicit = cli.invoke(app, ["env", "model", "--model", "override"], env=env, obj=context)
     assert explicit.exit_code == 0
     assert context.workflow.run_model.call_args.kwargs["model"] == "override"
+
+
+@settings(
+    max_examples=6, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
+@given(command=st.sampled_from(["model", "trial", "cell"]))
+def test_workflow_model_defaults_match_across_invocation_paths(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], command: str
+) -> None:
+    from inspect import signature
+
+    from experiment.domain.backend import DEFAULT_MODEL, DEFAULT_WORKFLOW_MODEL
+    from experiment.services.workflow import WorkflowCellSpec, run_model
+
+    context = cli_context_factory()
+    context.workflow.run_model.return_value = ("digest", "snippet", Path("pins"))
+    context.workflow.run_workflow_cell.return_value = Path("trial")
+    args = ["env", "model"] if command == "model" else ["run", command, "--task-id", "x"]
+    result = cli.invoke(app, args, env={"EXPERIMENT_MODEL": None, "MODEL": None}, obj=context)
+    assert result.exit_code == 0, result.output
+    selected = (
+        context.workflow.run_model.call_args.kwargs["model"]
+        if command == "model"
+        else context.workflow.run_workflow_cell.call_args.args[0].model
+    )
+    assert selected == "qwen2.5:3b" == DEFAULT_WORKFLOW_MODEL
+    assert WorkflowCellSpec(arm="A", task_id="x").model == selected
+    assert signature(run_model).parameters["model"].default == selected
+    assert selected != DEFAULT_MODEL

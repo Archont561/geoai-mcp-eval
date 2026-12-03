@@ -86,3 +86,17 @@ def test_precedence_property_holds_for_arbitrary_valid_turn_counts(
         ).runner.max_turns
         == cli_turns
     )
+
+
+@given(section=st.sampled_from(tuple(config_adapter.ExperimentConfig.model_fields)))
+def test_settings_schema_matches_domain_configuration(section: str) -> None:
+    """The settings loader accepts and defaults every domain configuration section."""
+    domain = config_adapter.ExperimentConfig.model_fields
+    settings_fields = config_adapter._BaseExperimentSettings.model_fields
+    assert settings_fields.keys() == domain.keys()
+    assert settings_fields[section].annotation == domain[section].annotation
+    assert settings_fields[section].default_factory == domain[section].default_factory
+    assert settings_fields[section].default == domain[section].default
+    assert settings_fields[section].metadata == domain[section].metadata
+    assert settings_fields[section].alias == domain[section].alias
+    assert settings_fields[section].is_required() == domain[section].is_required()

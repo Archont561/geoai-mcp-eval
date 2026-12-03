@@ -141,7 +141,9 @@ Adapters are grouped by responsibility: `providers` owns backend SDKs and probes
 `storage` owns run archives and caches, `tasks` owns task loading and validation,
 `runtime` owns process, host and harness I/O, and `mcp` owns transport.
 Configuration, shared paths, GitHub workflow integration and Jenks remain at the
-adapter root. These are internal module paths; the CLI and Tasknest commands are
+adapter root. The settings adapter inherits the pure domain configuration schema,
+so it does not redefine its sections. Provider adapters share canonical tool-call
+assembly but keep their SDK-specific conversion policies. These are internal module paths; the CLI and Tasknest commands are
 unchanged. Adapter package markers remain lightweight to avoid eager SDK imports
 and dependency cycles.
 
@@ -193,7 +195,9 @@ and command-line options and their environment variables take precedence over bo
 The literal defaults of `run trial` (and hidden `run cell`) remain independent.
 Shared option declarations cover only identical JSON, task-root, run-ID and model
 options. Paradigm runs construct typed options by name; their arms and enforcement
-remain explicit rather than relying on positional field order.
+remain explicit rather than relying on positional field order. Workflow model preparation
+and workflow trials share a model default that is distinct from the generic backend
+default; the GitHub workflow input remains separately specified.
 Paired boolean help is rendered from the effective default map rather than Typer's
 static option default. Standalone groups can use an explicitly supplied context;
 without one they resolve help defaults but still cannot execute service operations.

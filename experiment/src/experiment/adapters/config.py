@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -24,16 +24,9 @@ from pydantic_settings import (
 )
 
 from experiment.adapters.paths import config_path, find_repo_root
-from experiment.domain.backend import BackendError, BackendProfile
+from experiment.domain.backend import BackendError
 from experiment.domain.config import (
-    ArchiveDefaults,
-    BackendCheckDefaults,
     ExperimentConfig,
-    ExperimentDefaults,
-    PathsConfig,
-    QgisDefaults,
-    RunnerConfig,
-    SshDefaults,
 )
 
 CONFIG_ENV_VAR = "EXPERIMENT_CONFIG"
@@ -113,8 +106,8 @@ class _CustomNestedEnvSource(PydanticBaseSettingsSource):
         return result
 
 
-class _BaseExperimentSettings(BaseSettings):
-    """``pydantic-settings`` container mirroring :class:`ExperimentConfig`."""
+class _BaseExperimentSettings(ExperimentConfig, BaseSettings):
+    """Load the domain configuration schema through ``pydantic-settings``."""
 
     model_config = SettingsConfigDict(
         env_prefix="EXPERIMENT_",
@@ -126,15 +119,6 @@ class _BaseExperimentSettings(BaseSettings):
 
     _toml_file: ClassVar[Path | None] = None
     _env_map: ClassVar[Mapping[str, str] | None] = None
-
-    experiment: ExperimentDefaults = Field(default_factory=ExperimentDefaults)
-    paths: PathsConfig = Field(default_factory=PathsConfig)
-    runner: RunnerConfig = Field(default_factory=RunnerConfig)
-    backend_check: BackendCheckDefaults = Field(default_factory=BackendCheckDefaults)
-    ssh: SshDefaults = Field(default_factory=SshDefaults)
-    archive: ArchiveDefaults = Field(default_factory=ArchiveDefaults)
-    qgis: QgisDefaults = Field(default_factory=QgisDefaults)
-    backends: dict[str, BackendProfile] = Field(default_factory=dict)
 
     @classmethod
     def settings_customise_sources(  # noqa: CC102
