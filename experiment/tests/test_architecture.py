@@ -1148,8 +1148,16 @@ def test_ci_workflow_has_opt_in_llm_cache_with_prefix_restore_keys() -> None:
 
 
 def test_experiment_tasknest_manifest_registers_workflow_tasks() -> None:
+    import tomllib
+
     from tasknest.discovery import discover_tasks
     from tasknest.validation import validate_registry
+
+    manifest = tomllib.loads((REPO_ROOT / "experiment/pyproject.toml").read_text())
+    tasks = manifest["tool"]["tasknest"]["tasks"]
+    for task in tasks.values():
+        assert task["cmd"][:3] == ["python", "-m", "experiment"]
+    assert not (REPO_ROOT / "experiment/run_cli.py").exists()
 
     tools_dir = REPO_ROOT / "tools"
     assert not list(tools_dir.glob("experiment_*.py"))

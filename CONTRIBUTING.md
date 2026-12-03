@@ -29,6 +29,9 @@ pipeline checks, not study results. Read [the project overview](README.md) and
 Install [Pixi](https://pixi.sh/) and use the committed lockfile. Pixi owns the
 Python environments; use Tasknest through the `tools` task for repository
 checks. Bun is used only for the pinned Backlog and agent-skill CLIs.
+The Pixi `tools` task supplies the experiment source path for Tasknest's
+manifest commands. If you run Tasknest directly instead, install the experiment
+package or set `PYTHONPATH` to the absolute `experiment/src` path.
 
 ```bash
 pixi install --locked

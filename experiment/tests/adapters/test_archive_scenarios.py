@@ -211,9 +211,11 @@ def workflow_summary_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
     "the researcher produces the workflow summary through the task runner",
     target_fixture="workflow_summary_result",
 )
-def run_workflow_summary(workflow_summary_data: Path):
+def run_workflow_summary(workflow_summary_data: Path, monkeypatch: pytest.MonkeyPatch):
     from tasknest.testing import CliRunner as TasknestRunner
 
+    # Match the Pixi tools task, without inheriting the test runner's source paths.
+    monkeypatch.setenv("PYTHONPATH", "src")
     return TasknestRunner(ROOT).invoke(["run", "experiment", "summary"])
 
 

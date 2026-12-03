@@ -49,7 +49,7 @@ rules:
   - id: require-tools-entrypoint
     kind: toml_path_equals
     paths: pixi.toml
-    path: "$.tasks.tools"
+    path: "$.tasks.tools.cmd"
     equals: "tasknest"
     level: error
     message: "pixi.toml must define the `tools` task pointing at the Python-native Tasknest runner."

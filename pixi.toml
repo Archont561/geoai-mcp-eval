@@ -16,7 +16,9 @@ channels = ["conda-forge", "https://prefix.dev/archont561/archont561"]
 platforms = ["linux-64", "osx-arm64", "win-64"]
 
 [tasks]
-tools = "tasknest"
+# Manifest tasks execute from experiment/, so this path resolves to experiment/src.
+# Standalone tasknest invocations should install the project or set PYTHONPATH.
+tools = { cmd = "tasknest", env = { PYTHONPATH = "src" } }
 experiment = { cmd = "python -m experiment", env = { PYTHONPATH = "experiment/src" } }
 
 [feature.python.dependencies]

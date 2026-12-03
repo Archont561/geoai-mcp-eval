@@ -15,7 +15,6 @@ from tasknest import tool
 
 PRODUCTION_ROOTS = [
     "experiment/src",
-    "experiment/run_cli.py",
     "experiment-qgis-plugin/experiment_plugin",
     "tools",
 ]
