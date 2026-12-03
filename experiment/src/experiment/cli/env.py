@@ -9,21 +9,33 @@ from pathlib import Path
 import typer
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
 from rich.text import Text
 
+from experiment.cli._context import get_context
+from experiment.cli._defaults import CONFIG
+from experiment.cli._presentation.environment import (
+    print_config,
+    print_mcp_ops,
+    print_mcp_selftest,
+    print_qgis_completed,
+    print_qgis_versions,
+)
+from experiment.cli._wiring import initialize_context
 from experiment.domain.backend import BackendCheckExitCode
-from experiment.services import backend_check as backend_check_service
-from experiment.services import config as config_service
-from experiment.services import mcp_selftest as mcp_selftest_service
-from experiment.services import qgis as qgis_service
-from experiment.services import workflow as workflow_service
+from experiment.services.backend_check import BackendCheckConfig, BackendCheckError
+from experiment.services.config import ConfigError
+from experiment.services.qgis import (
+    QgisUnavailableError,
+    SandboxTimeoutError,
+    ScriptNotFoundError,
+)
 
 app = typer.Typer(help="Preflight checks, model pinning, MCP probes, and PyQGIS sandbox.")
 _qgis_app = typer.Typer(help="PyQGIS sandbox: check availability, run scripts scrubbed.")
 app.add_typer(_qgis_app, name="qgis")
+app.callback()(initialize_context)
+_qgis_app.callback()(initialize_context)
 console = Console(highlight=False)
-_CFG = config_service.get_config()
 
 RUN_ID_OPT = typer.Option(
     "", "--run-id", envvar=["EXPERIMENT_RUN_ID", "RUN_ID"], help="Run identifier"
@@ -53,7 +65,7 @@ HOST_OPT = typer.Option(
     None, "--host", envvar=["EXPERIMENT_HOST", "OLLAMA_HOST"], help="Optional base_url override"
 )
 POLL_TIMEOUT_OPT = typer.Option(
-    _CFG.backend_check.poll_timeout_s,
+    CONFIG.backend_check.poll_timeout_s,
     "--poll-timeout-s",
     envvar="EXPERIMENT_POLL_TIMEOUT_S",
     help="Digest poll timeout (s)",
@@ -65,7 +77,7 @@ JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 SCRIPT_ARG = typer.Argument(..., help="PyQGIS script to run in the scrubbed sandbox")
 ARTIFACTS_DIR_OPTION = typer.Option(Path("."), "--artifacts-dir", help="cwd for the script")
 TIMEOUT_OPTION = typer.Option(
-    _CFG.qgis.timeout_s, "--timeout", help="Wall-clock timeout in seconds"
+    CONFIG.qgis.timeout_s, "--timeout", help="Wall-clock timeout in seconds"
 )
 
 EXIT_READY: BackendCheckExitCode = BackendCheckExitCode.READY
@@ -83,10 +95,10 @@ def backend_check_exit_code(kind: str) -> int:
 
 
 @app.command()
-def preflight(run_id: str = RUN_ID_OPT) -> None:
+def preflight(ctx: typer.Context, run_id: str = RUN_ID_OPT) -> None:
     """Validate the pilot task suite and pin the run environment."""
     try:
-        rid, pins, pins_path = workflow_service.run_preflight(run_id)
+        rid, pins, pins_path = get_context(ctx).workflow.run_preflight(run_id)
     except RuntimeError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -98,10 +110,10 @@ def preflight(run_id: str = RUN_ID_OPT) -> None:
 
 
 @app.command()
-def model(model: str = MODEL_OPT, run_id: str = RUN_ID_OPT) -> None:
+def model(ctx: typer.Context, model: str = MODEL_OPT, run_id: str = RUN_ID_OPT) -> None:
     """Start Ollama, pull the pinned model, and record its digest."""
     try:
-        digest, snippet, run_dir = workflow_service.run_model(model=model, run_id=run_id)
+        digest, snippet, run_dir = get_context(ctx).workflow.run_model(model=model, run_id=run_id)
     except RuntimeError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -113,6 +125,7 @@ def model(model: str = MODEL_OPT, run_id: str = RUN_ID_OPT) -> None:
 
 @app.command("backend-check")
 def backend_check(  # noqa: CC102
+    ctx: typer.Context,
     backend: str = BACKEND_OPT,
     ssh_host: str | None = SSH_HOST_OPT,
     control_path: Path | None = CONTROL_PATH_OPT,
@@ -122,7 +135,7 @@ def backend_check(  # noqa: CC102
     poll_timeout_s: float = POLL_TIMEOUT_OPT,
 ) -> None:
     """Verify remote-ollama SSH tunnel, poll /v1/models digest, and run one tiny completion."""
-    cfg = backend_check_service.BackendCheckConfig(
+    cfg = BackendCheckConfig(
         backend=backend,
         ssh_host=ssh_host,
         control_path=control_path,
@@ -132,73 +145,53 @@ def backend_check(  # noqa: CC102
         poll_timeout_s=poll_timeout_s,
     )
     try:
-        result = backend_check_service.run_backend_check(cfg)
-    except backend_check_service.BackendCheckError as exc:
+        result = get_context(ctx).backend.run_backend_check(cfg)
+    except BackendCheckError as exc:
         typer.echo(f"ERROR [{exc.kind}]: {exc.detail}", err=True)
         typer.echo(f"HINT: {exc.hint}", err=True)
         raise typer.Exit(code=backend_check_exit_code(exc.kind)) from exc
-    backend_check_service.emit_github_outputs(result)
+    get_context(ctx).backend.emit_github_outputs(result)
     typer.echo(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
 
 
 @app.command("config")
 def show_config(
+    ctx: typer.Context,
     config_file: Path | None = CONFIG_OPT,
     as_json: bool = JSON_OPTION,
 ) -> None:
     """Inspect effective experiment.toml configuration (secret values are never printed)."""
     try:
-        snapshot = config_service.inspect_config(config_file)
-    except config_service.ConfigError as exc:
+        snapshot = get_context(ctx).config.inspect_config(config_file)
+    except ConfigError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=2) from exc
     if as_json:
         typer.echo(json.dumps(snapshot, indent=2, sort_keys=True))
         return
-    table = Table(title="Effective experiment.toml configuration")
-    table.add_column("Section", style="cyan")
-    table.add_column("Settings")
-    for section, payload in snapshot.items():
-        table.add_row(section, json.dumps(payload, sort_keys=True))
-    console.print(table)
+    print_config(console, snapshot)
 
 
 @app.command("mcp-ops")
-def mcp_ops(as_json: bool = JSON_OPTION) -> None:
+def mcp_ops(ctx: typer.Context, as_json: bool = JSON_OPTION) -> None:
     """List the Arm A typed GIS operation catalogue."""
-    ops = mcp_selftest_service.list_operations()
+    ops = get_context(ctx).mcp.list_operations()
     if as_json:
         payload = [{"name": name, "summary": summary} for name, summary in ops]
         typer.echo(json.dumps(payload, indent=2))
         return
-    table = Table(title="Prototype GIS MCP operations", header_style="bold cyan")
-    table.add_column("tool", style="green")
-    table.add_column("summary")
-    for name, summary in ops:
-        table.add_row(name, summary)
-    console.print(table)
-    console.print(
-        Text(
-            f"{len(ops)} ops — prototype catalogue, not frozen.",
-            style="dim",
-        )
-    )
+    print_mcp_ops(console, ops)
 
 
 @app.command("mcp-selftest")
-def mcp_selftest(as_json: bool = JSON_OPTION) -> None:
+def mcp_selftest(ctx: typer.Context, as_json: bool = JSON_OPTION) -> None:
     """Exercise the Arm A stdio MCP server against the shipped topology fixture."""
-    rows = asyncio.run(mcp_selftest_service.selftest_rows())
+    rows = asyncio.run(get_context(ctx).mcp.selftest_rows())
     if as_json:
         payload = [{"step": step, "result": res, "detail": detail} for step, res, detail in rows]
         typer.echo(json.dumps(payload, indent=2))
         return
-    table = Table(title="MCP stdio self-test", header_style="bold cyan")
-    for col in ("step", "result", "detail"):
-        table.add_column(col)
-    for step, result, detail in rows:
-        table.add_row(step, result, detail)
-    console.print(table)
+    print_mcp_selftest(console, rows)
 
 
 def _qgis_remediation() -> str:
@@ -227,9 +220,9 @@ def _print_qgis_unavailable() -> None:
 
 
 @_qgis_app.command("check")
-def qgis_check(as_json: bool = JSON_OPTION) -> None:
+def qgis_check(ctx: typer.Context, as_json: bool = JSON_OPTION) -> None:
     """Report PyQGIS availability and versions; exit 3 when unavailable."""
-    versions = qgis_service.qgis_versions()
+    versions = get_context(ctx).qgis.qgis_versions()
     if as_json:
         typer.echo(json.dumps({"available": versions is not None, "versions": versions}, indent=2))
         if versions is None:
@@ -238,36 +231,23 @@ def qgis_check(as_json: bool = JSON_OPTION) -> None:
     if versions is None:
         _print_qgis_unavailable()
         raise typer.Exit(code=3)
-    lines = Text()
-    for key, value in versions.items():
-        lines.append(f"{key:>8}  ", style="bold")
-        lines.append(value + "\n")
-    console.print(Panel(lines, title="PyQGIS sandbox — available", border_style="green"))
-
-
-def _print_qgis_completed(completed: qgis_service.SandboxRunResult) -> None:
-    console.print(
-        Panel(Text(completed.stdout[-8000:] or "(no stdout)"), title="stdout", border_style="green")
-    )
-    if completed.stderr.strip():
-        console.print(
-            Panel(Text(completed.stderr[-4000:], style="red"), title="stderr", border_style="red")
-        )
+    print_qgis_versions(console, versions)
 
 
 @_qgis_app.command("run")
 def qgis_run(
+    ctx: typer.Context,
     script: Path = SCRIPT_ARG,
     artifacts_dir: Path = ARTIFACTS_DIR_OPTION,
     timeout_s: int = TIMEOUT_OPTION,
 ) -> None:
     """Run SCRIPT with python -I and a minimal env (QT_QPA_PLATFORM=offscreen, no secrets)."""
     try:
-        qgis_service.prepare_script(script, artifacts_dir)
-    except qgis_service.ScriptNotFoundError:
+        get_context(ctx).qgis.prepare_script(script, artifacts_dir)
+    except ScriptNotFoundError:
         console.print(Text(f"missing script: {script}", style="red"))
         raise typer.Exit(code=2) from None
-    except qgis_service.QgisUnavailableError:
+    except QgisUnavailableError:
         _print_qgis_unavailable()
         raise typer.Exit(code=3) from None
     console.print(
@@ -278,10 +258,10 @@ def qgis_run(
         )
     )
     try:
-        completed = qgis_service.run_script(script, artifacts_dir, timeout_s)
-    except qgis_service.SandboxTimeoutError:
+        completed = get_context(ctx).qgis.run_script(script, artifacts_dir, timeout_s)
+    except SandboxTimeoutError:
         console.print(Text(f"script timed out after {timeout_s}s", style="red"))
         raise typer.Exit(code=4) from None
-    _print_qgis_completed(completed)
+    print_qgis_completed(console, completed)
     if completed.returncode != 0:
         raise typer.Exit(code=completed.returncode)

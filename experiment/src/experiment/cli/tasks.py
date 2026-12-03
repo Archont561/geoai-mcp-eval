@@ -7,18 +7,20 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
 from rich.text import Text
 
-from experiment.services import tasks as tasks_service
+from experiment.cli._context import get_context
+from experiment.cli._defaults import TASK_SUITE_ROOT
+from experiment.cli._presentation.tasks import print_task_detail, print_tasks
+from experiment.cli._wiring import initialize_context
+from experiment.services.tasks import TaskNotFoundError
 
 app = typer.Typer(help="List, inspect, and validate benchmark tasks.")
+app.callback()(initialize_context)
 console = Console(no_color=True, highlight=False, markup=False)
 rich_console = Console(highlight=False, width=120)
 
-DEFAULT_TASK_ROOT = tasks_service.default_task_root()
-ROOT_OPTION = typer.Option(DEFAULT_TASK_ROOT, "--root", help="Task suite root directory")
+ROOT_OPTION = typer.Option(TASK_SUITE_ROOT, "--root", help="Task suite root directory")
 JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 TASK_ID_ARG = typer.Argument(..., help="Task identifier (e.g. analysis-de9im-001)")
 
@@ -39,27 +41,15 @@ def _task_json_rows(suite_tasks: list) -> list[dict]:
 
 
 @app.command("ls")
-def list_tasks(root: Path = ROOT_OPTION, as_json: bool = JSON_OPTION) -> None:
+def list_tasks(  # noqa: CC108
+    ctx: typer.Context, root: Path = ROOT_OPTION, as_json: bool = JSON_OPTION
+) -> None:
     """List all tasks in the suite with family, tier, expressibility, and traps."""
-    suite_tasks = tasks_service.list_tasks(root)
+    suite_tasks = get_context(ctx).tasks.list_tasks(root)
     if as_json:
         typer.echo(json.dumps(_task_json_rows(suite_tasks), indent=2))
         return
-    table = Table(title=f"Benchmark tasks ({len(suite_tasks)})", header_style="bold cyan")
-    table.add_column("id", no_wrap=True)
-    for col in ("family", "tier", "expressible", "contamination", "assertions", "traps"):
-        table.add_column(col)
-    for task in suite_tasks:
-        table.add_row(
-            task.id,
-            task.family,
-            str(task.difficulty_rubric.tier),
-            task.difficulty_rubric.expressible,
-            task.provenance.contamination,
-            str(len(task.oracle.assertions)),
-            ", ".join(task.required_traps) or "—",
-        )
-    rich_console.print(table)
+    print_tasks(rich_console, suite_tasks)
 
 
 def _task_detail_payload(path: Path, task: object) -> dict[str, object]:
@@ -80,37 +70,27 @@ def _task_detail_payload(path: Path, task: object) -> dict[str, object]:
 
 
 @app.command()
-def show(task_id: str = TASK_ID_ARG, root: Path = ROOT_OPTION, as_json: bool = JSON_OPTION) -> None:
+def show(
+    ctx: typer.Context,
+    task_id: str = TASK_ID_ARG,
+    root: Path = ROOT_OPTION,
+    as_json: bool = JSON_OPTION,
+) -> None:
     """Display detailed metadata, prompt, fixtures, and assertions for one task."""
     try:
-        path, task = tasks_service.get_task(task_id, root)
-    except tasks_service.TaskNotFoundError as exc:
+        path, task = get_context(ctx).tasks.get_task(task_id, root)
+    except TaskNotFoundError as exc:
         raise typer.BadParameter(f"unknown task ID: {task_id}") from exc
     if as_json:
         typer.echo(json.dumps(_task_detail_payload(path, task), indent=2, sort_keys=True))
         return
-    assertion_lines = "\n".join(
-        f"  - {a.get('id', '?')} ({a.get('type', '?')})" for a in task.oracle.assertions
-    )
-    body = Text(
-        f"File: {path.name}\n"
-        f"Title: {task.title}\n"
-        f"Family: {task.family} | Tier: {task.difficulty_rubric.tier} | "
-        f"Expressible: {task.difficulty_rubric.expressible}\n"
-        f"Contamination: {task.provenance.contamination} | "
-        f"Fixture: {task.fixture_input}\n"
-        f"Traps: {', '.join(task.required_traps) or 'none'}\n"
-        f"Human baseline: {task.human_baseline.status}\n\n"
-        f"Prompt:\n{task.prompt}\n\n"
-        f"Oracle assertions ({len(task.oracle.assertions)}):\n{assertion_lines}"
-    )
-    rich_console.print(Panel(body, title=task.id, border_style="cyan"))
+    print_task_detail(rich_console, path, task)
 
 
 @app.command()
-def validate(root: Path = ROOT_OPTION, as_json: bool = JSON_OPTION) -> None:
+def validate(ctx: typer.Context, root: Path = ROOT_OPTION, as_json: bool = JSON_OPTION) -> None:
     """Validate task schemas, fixtures, oracle types, and required trap coverage."""
-    report = tasks_service.validate_suite(root)
+    report = get_context(ctx).tasks.validate_suite(root)
     if as_json:
         payload = {
             "passed": report.passed,

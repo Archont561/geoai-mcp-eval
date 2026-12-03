@@ -2,11 +2,82 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 from tasknest import ToolContext, tool
 
 # Both source roots are on PYTHONPATH for the check, so import-linter can resolve
 # the packages it analyses the same way the test run does.
 SOURCE_ROOTS = ["experiment/src", "experiment-qgis-plugin"]
+
+
+# Import-linter enforces module dependencies, not individual imported names.
+# Command modules may use service value and error types but not implementations.
+_CLI_SERVICE_TYPES = {
+    "experiment.services.archive": {"PackOptions"},
+    "experiment.services.backend_check": {
+        "BackendCheckConfig",
+        "BackendCheckError",
+        "BackendCheckResult",
+    },
+    "experiment.services.config": {"ConfigError"},
+    "experiment.services.qgis": {
+        "QgisUnavailableError",
+        "SandboxRunResult",
+        "SandboxTimeoutError",
+        "ScriptNotFoundError",
+    },
+    "experiment.services.runs": {"RunSpec", "RunSpecError", "RunSpecInput", "RunSummary"},
+    "experiment.services.scoring": {"SummaryNotFoundError"},
+    "experiment.services.tasks": {"TaskNotFoundError"},
+    "experiment.services.workflow": {"WorkflowCellSpec"},
+    "experiment.services.reports": {"ArchiveOverview", "RunSummary"},
+    "experiment.services.archive_support.archive_workflow": {"PackOptions"},
+    "experiment.services.run_support.run_spec": {"RunSpecInput"},
+    "experiment.services.runners.ports": {"RunSpec"},
+    "experiment.services.workflow_support.workflow_pilot": {"WorkflowCellSpec"},
+}
+
+
+def _is_service_module(name: str) -> bool:
+    return name == "experiment.services" or name.startswith("experiment.services.")
+
+
+def _from_import_violations(node: ast.ImportFrom) -> list[str]:
+    module = node.module or ""
+    if (node.level == 0 and module == "experiment") or (node.level >= 2 and not module):
+        return [alias.name for alias in node.names if alias.name == "services"]
+    if node.level >= 2 and (module == "services" or module.startswith("services.")):
+        return [f"relative import: {module}"]
+    if node.level == 0 and _is_service_module(module):
+        allowed = _CLI_SERVICE_TYPES.get(module, set())
+        return [f"{module}.{alias.name}" for alias in node.names if alias.name not in allowed]
+    return []
+
+
+def cli_service_import_violations(source: str) -> list[str]:
+    """Find static service imports other than approved DTOs and exceptions."""
+    violations = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            violations.extend(alias.name for alias in node.names if _is_service_module(alias.name))
+        elif isinstance(node, ast.ImportFrom):
+            violations.extend(_from_import_violations(node))
+    return violations
+
+
+def check_cli_service_imports(root: Path) -> None:
+    """Reject service implementation imports outside the CLI composition modules."""
+    cli = root / "experiment" / "src" / "experiment" / "cli"
+    violations = []
+    for path in cli.rglob("*.py"):
+        if path.relative_to(cli).as_posix() in {"_wiring.py", "_defaults.py"}:
+            continue
+        for name in cli_service_import_violations(path.read_text(encoding="utf-8")):
+            violations.append(f"{path.relative_to(root)}: {name}")
+    if violations:
+        raise ValueError("CLI imports service implementations:\n" + "\n".join(violations))
 
 
 @tool(
@@ -17,3 +88,4 @@ def architecture(ctx: ToolContext) -> None:
     """Verify the layer boundaries with import-linter."""
     env = {"PYTHONPATH": ":".join(SOURCE_ROOTS)}
     ctx.run(["lint-imports", "--no-cache"], env=env)
+    check_cli_service_imports(ctx.repo_root)

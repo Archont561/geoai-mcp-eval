@@ -7,7 +7,7 @@ The implementations live in ``cli_harness.py``, ``fixtures.py``, and
 
 from __future__ import annotations
 
-from cli_harness import cli, results, suite  # noqa: F401
+from cli_harness import cli, cli_context_factory, results, suite  # noqa: F401
 from fakes import (  # noqa: F401
     fake_cell_workspace,
     fake_chat_gateway,

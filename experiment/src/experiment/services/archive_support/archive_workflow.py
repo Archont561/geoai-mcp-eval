@@ -170,7 +170,11 @@ def render_summary(target: Path, run_id: str, reader: ArchiveReader) -> str:
     run, cached = reader.read(target)
     if cached is not None:
         return cached
-    overview = _overview(run, cached)
+    return format_archive_summary(_overview(run, cached))
+
+
+def format_archive_summary(overview: ArchiveOverview) -> str:
+    """Format the fallback digest without reading or modifying archive data."""
     return (
         f"# Experiment run `{overview.run_id}`\n\n"
         f"- Stage: `{overview.stage}`\n"

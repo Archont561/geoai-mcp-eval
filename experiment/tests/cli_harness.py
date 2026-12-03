@@ -14,12 +14,15 @@ from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 from typer.testing import CliRunner
+
+from experiment.cli._context import CliContext
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TASK_ROOT = REPO_ROOT / "experiment" / "tasks"
@@ -218,3 +221,36 @@ def write_jenks_artifact(root: Path) -> None:
 def write_json(path: Path, content: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(content), encoding=UTF8)
+
+
+@pytest.fixture()
+def cli_context_factory() -> Callable[[], CliContext]:
+    """Create isolated protocol-constrained CLI service doubles on every call."""
+    from unittest.mock import create_autospec
+
+    from experiment.cli._context import (
+        ArchiveService,
+        BackendService,
+        ConfigService,
+        McpService,
+        QgisService,
+        RunService,
+        ScoringService,
+        TasksService,
+        WorkflowService,
+    )
+
+    def make() -> CliContext:
+        return CliContext(
+            tasks=create_autospec(TasksService, instance=True, spec_set=True),
+            scoring=create_autospec(ScoringService, instance=True, spec_set=True),
+            archive=create_autospec(ArchiveService, instance=True, spec_set=True),
+            runs=create_autospec(RunService, instance=True, spec_set=True),
+            workflow=create_autospec(WorkflowService, instance=True, spec_set=True),
+            config=create_autospec(ConfigService, instance=True, spec_set=True),
+            backend=create_autospec(BackendService, instance=True, spec_set=True),
+            mcp=create_autospec(McpService, instance=True, spec_set=True),
+            qgis=create_autospec(QgisService, instance=True, spec_set=True),
+        )
+
+    return make

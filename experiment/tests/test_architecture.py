@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.architecture import check_cli_service_imports, cli_service_import_violations
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -513,6 +515,11 @@ BDD_MODULE_COVERAGE = {
     "adapters/runtime/qgis_env.py": "qgis-sandbox.feature",
     "adapters/storage/run_archive.py": "run-archives.feature",
     "cli/_loader.py": "command-line.feature",
+    "cli/_defaults.py": "command-line.feature",
+    "cli/_wiring.py": "command-line.feature",
+    "cli/_presentation/archive.py": "run-archives.feature",
+    "cli/_presentation/environment.py": "backend-preflight.feature",
+    "cli/_presentation/tasks.py": "pilot-suite.feature",
     "cli/archive.py": "run-archives.feature",
     "cli/env.py": "backend-preflight.feature",
     "cli/run.py": "prototype-runs.feature",
@@ -1414,3 +1421,29 @@ def test_readme_renderer_rejects_unsupported_template_syntax(tmp_path: Path) -> 
     (tmp_path / "templates/README.md.j2").write_text("{{ unexpected }}")
     with pytest.raises(ValueError, match="Unsupported template expression"):
         render_readmes(tmp_path)
+
+
+def test_cli_only_imports_service_types_outside_composition(tmp_path: Path) -> None:
+    cli = REPO_ROOT / "experiment" / "src" / "experiment" / "cli"
+    check_cli_service_imports(REPO_ROOT)
+    target = tmp_path / "experiment/src/experiment/cli"
+    shutil.copytree(cli, target, ignore=shutil.ignore_patterns("__pycache__"))
+    for bad_import in (
+        "from experiment.services.tasks import list_tasks",
+        "from experiment.services import tasks",
+        "from experiment import services",
+        "from .. import services",
+        "from ..services import tasks",
+        "import experiment.services.tasks as tasks",
+        "from experiment.services.runs import *",
+    ):
+        assert cli_service_import_violations(bad_import)
+        command = target / "tasks.py"
+        original = command.read_text(encoding="utf-8")
+        command.write_text(original + "\n" + bad_import + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="CLI imports service implementations"):
+            check_cli_service_imports(tmp_path)
+        command.write_text(original, encoding="utf-8")
+    assert not cli_service_import_violations(
+        "from experiment.services.tasks import TaskNotFoundError as MissingTask"
+    )

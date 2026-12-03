@@ -12,22 +12,22 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.text import Text
 
-from experiment.cli._render import print_score_table
+from experiment.cli._context import CliContext, get_context
+from experiment.cli._defaults import CONFIG, RUN_TASK_ROOT
+from experiment.cli._presentation.scores import print_score_table
+from experiment.cli._wiring import initialize_context
 from experiment.domain.run import Arm
-from experiment.services import archive as archive_service
-from experiment.services import config as config_service
-from experiment.services import runs
-from experiment.services import tasks as tasks_service
-from experiment.services import workflow as workflow_service
-from experiment.services.runs import TASK_ROOT, RunSpec, model_label, resolve_output_dir
+from experiment.services.archive import PackOptions
+from experiment.services.runs import RunSpec, RunSpecError, RunSpecInput, RunSummary
+from experiment.services.workflow import WorkflowCellSpec
 
 app = typer.Typer(help="Execute experiment trials per paradigm or run a quick smoke probe.")
+app.callback()(initialize_context)
 console = Console(highlight=False)
-_CFG = config_service.get_config()
 
-ROOT_OPTION = typer.Option(TASK_ROOT, "--root", help="Task suite root directory")
+ROOT_OPTION = typer.Option(RUN_TASK_ROOT, "--root", help="Task suite root directory")
 DRIVER_OPTION = typer.Option(
-    _CFG.experiment.default_driver.value,
+    CONFIG.experiment.default_driver.value,
     "--driver",
     help="scripted (deterministic canned plan) | ollama (live LLM)",
 )
@@ -38,34 +38,34 @@ HOST_OPTION = typer.Option(
     None, "--host", envvar="EXPERIMENT_HOST", help="Override the backend base URL"
 )
 BACKEND_OPTION = typer.Option(
-    _CFG.experiment.default_backend,
+    CONFIG.experiment.default_backend,
     "--backend",
     envvar="EXPERIMENT_BACKEND",
     help="Backend profile from experiment.toml",
 )
 TASK_OPTION = typer.Option("all", "--task", help="all | comma-separated task IDs")
 REPETITIONS_OPTION = typer.Option(
-    _CFG.experiment.default_repetitions,
+    CONFIG.experiment.default_repetitions,
     "--repetitions",
     envvar="EXPERIMENT_REPETITIONS",
     help="Trials per condition (task, approach and enforcement level)",
 )
 OUTPUT_OPTION = typer.Option(None, "--output-dir", help="Output directory for run artifacts")
 MAX_CELL_TOKENS_OPTION = typer.Option(
-    _CFG.runner.max_cell_tokens,
+    CONFIG.runner.max_cell_tokens,
     "--max-trial-tokens",
     "--max-cell-tokens",
     help="Abort a trial if reported tokens exceed this positive integer",
 )
 CACHE_OPTION = typer.Option(
-    _CFG.experiment.use_llm_cache,
+    CONFIG.experiment.use_llm_cache,
     "--cache/--no-cache",
     envvar="EXPERIMENT_USE_LLM_CACHE",
     help="Use or bypass the digest-keyed LLM completion cache",
 )
 CACHE_DIR_OPTION = typer.Option(None, "--cache-dir", help="Override LLM completion cache dir")
 ENFORCE_OPTION = typer.Option(
-    _CFG.experiment.default_enforce.value,
+    CONFIG.experiment.default_enforce.value,
     "--enforce",
     envvar="EXPERIMENT_ENFORCE",
     help="MCP enforcement level (none|declarative|syntactic|semantic_repair|transactional|N0..N4)",
@@ -117,13 +117,13 @@ class _RunOptions(BaseModel):
     pack_zip: bool
 
 
-def _run_banner(spec: RunSpec, out: Path) -> Panel:
+def _run_banner(spec: RunSpec, out: Path, services: CliContext) -> Panel:
     return Panel(
         Text.assemble(
             ("driver=", "bold"),
             (spec.driver, "cyan"),
             ("  model=", "bold"),
-            (model_label(spec.driver, spec.model), "cyan"),
+            (services.runs.model_label(spec.driver, spec.model), "cyan"),
             ("  arms=", "bold"),
             (",".join(spec.arms), "cyan"),
             ("\nOutput: ", "bold"),
@@ -135,7 +135,7 @@ def _run_banner(spec: RunSpec, out: Path) -> Panel:
     )
 
 
-def _run_with_progress(root: Path, spec: RunSpec, out: Path) -> runs.RunSummary:
+def _run_with_progress(root: Path, spec: RunSpec, out: Path, services: CliContext) -> RunSummary:
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -143,15 +143,15 @@ def _run_with_progress(root: Path, spec: RunSpec, out: Path) -> runs.RunSummary:
         transient=True,
     ) as progress:
         overall = progress.add_task("trials …", total=None)
-        summary = runs.run_experiment(root, spec, out)
+        summary = services.runs.run_experiment(root, spec, out)
         progress.update(overall, description="trials done")
     return summary
 
 
-def _execute_run(opts: _RunOptions) -> None:
+def _execute_run(opts: _RunOptions, services: CliContext) -> None:
     try:
-        spec = runs.parse_run_spec(
-            runs.RunSpecInput(
+        spec = services.runs.parse_run_spec(
+            RunSpecInput(
                 driver=opts.driver,
                 model=opts.model,
                 host=opts.host,
@@ -165,14 +165,14 @@ def _execute_run(opts: _RunOptions) -> None:
                 repetitions=opts.repetitions,
             )
         )
-    except runs.RunSpecError as exc:
+    except RunSpecError as exc:
         raise typer.BadParameter(str(exc)) from exc
-    out = resolve_output_dir(opts.output_dir)
-    console.print(_run_banner(spec, out))
-    summary = _run_with_progress(opts.root, spec, out)
+    out = services.runs.resolve_output_dir(opts.output_dir)
+    console.print(_run_banner(spec, out, services))
+    summary = _run_with_progress(opts.root, spec, out, services)
     print_score_table(console, summary)
     if opts.pack_zip:
-        _, zip_path = archive_service.pack_archive(archive_service.PackOptions(source_dir=out))
+        _, zip_path = services.archive.pack_archive(PackOptions(source_dir=out))
         console.print(Text(f"Archive written: {zip_path}", style="green"))
     if any(cell.status != "ok" for cell in summary.cells):
         raise typer.Exit(code=1)
@@ -198,7 +198,8 @@ _RUN_FIELDS = (
 
 def _register_enforced_cmd(name: str, arms: str, help_text: str) -> None:
     @app.command(name, help=help_text)
-    def _cmd(  # noqa: CC102
+    def _cmd(  # noqa: CC102, CC108
+        ctx: typer.Context,
         driver: str = DRIVER_OPTION,
         model: str | None = MODEL_OPTION,
         host: str | None = HOST_OPTION,
@@ -216,7 +217,10 @@ def _register_enforced_cmd(name: str, arms: str, help_text: str) -> None:
         t1 = (arms, task, root, output_dir, enforce, repetitions)
         t2 = (driver, backend, model, host)
         t3 = (max_cell_tokens, use_cache, cache_dir, pack_zip)
-        _execute_run(_RunOptions.model_validate(dict(zip(_RUN_FIELDS, t1 + t2 + t3, strict=True))))
+        _execute_run(
+            _RunOptions.model_validate(dict(zip(_RUN_FIELDS, t1 + t2 + t3, strict=True))),
+            get_context(ctx),
+        )
 
 
 _register_enforced_cmd("mcp", "A", "Run Arm A (typed MCP paradigm) trials.")
@@ -225,6 +229,7 @@ _register_enforced_cmd("all", "both", "Run all agent paradigms (typed MCP + code
 
 @app.command("codegen")
 def run_codegen(  # noqa: CC102
+    ctx: typer.Context,
     driver: str = DRIVER_OPTION,
     model: str | None = MODEL_OPTION,
     host: str | None = HOST_OPTION,
@@ -242,12 +247,16 @@ def run_codegen(  # noqa: CC102
     t1 = ("B", task, root, output_dir, "none", repetitions)
     t2 = (driver, backend, model, host)
     t3 = (max_cell_tokens, use_cache, cache_dir, pack_zip)
-    _execute_run(_RunOptions.model_validate(dict(zip(_RUN_FIELDS, t1 + t2 + t3, strict=True))))
+    _execute_run(
+        _RunOptions.model_validate(dict(zip(_RUN_FIELDS, t1 + t2 + t3, strict=True))),
+        get_context(ctx),
+    )
 
 
 @app.command("cell", hidden=True)
 @app.command("trial")
 def run_cell(  # noqa: CC102
+    ctx: typer.Context,
     arm: Arm = CELL_ARM_OPT,
     task_id: str = CELL_TASK_OPT,
     repetition: int = CELL_REP_OPT,
@@ -258,7 +267,7 @@ def run_cell(  # noqa: CC102
     use_cache: bool = CELL_CACHE_OPT,
 ) -> None:
     """Run one trial (task, approach and repetition) for smoke or pilot stage."""
-    spec = workflow_service.WorkflowCellSpec(
+    spec = WorkflowCellSpec(
         arm=arm,
         task_id=task_id,
         repetition=repetition,
@@ -269,7 +278,7 @@ def run_cell(  # noqa: CC102
         use_cache=use_cache,
     )
     try:
-        cell_dir = workflow_service.run_workflow_cell(spec)
+        cell_dir = get_context(ctx).workflow.run_workflow_cell(spec)
     except RuntimeError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -277,7 +286,7 @@ def run_cell(  # noqa: CC102
 
 
 @app.command("smoke")
-def run_smoke(root: Path = ROOT_OPTION) -> None:
+def run_smoke(ctx: typer.Context, root: Path = ROOT_OPTION) -> None:
     """Fast non-agent plumbing probe verifying CLI and task suite wiring."""
-    discovered = tasks_service.list_tasks(root)
+    discovered = get_context(ctx).tasks.list_tasks(root)
     typer.echo(f"smoke ok: {len(discovered)} tasks ready")
