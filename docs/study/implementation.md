@@ -56,3 +56,8 @@ type in the suite, the pilot report (instrument health, wall-clock, failure heur
 and the `v1.0-prereg` preregistration tag (specification + task checksums + seed table)
 will appear here as recorded facts, not plans. Until then this page is a statement of
 intent—see [Reproducibility](../reproducibility.md) for the contract.
+
+## Application boundaries
+
+See [Application composition and resource boundaries](application-composition.md)
+for the workflow ports, production composition, resource ownership, and import contracts.

@@ -1,0 +1,120 @@
+---
+title: Application composition and resource boundaries
+---
+
+# Application composition and resource boundaries
+
+This page describes the current prototype, not a frozen research protocol. The
+workflows use ordinary Python protocols, exceptions, and context managers. The
+interfaces express dependencies supplied by callers; they do not make Python
+exceptions typed effects. The separation resembles dependency injection and
+resource scoping in Effect-TS, but the project does not use an Effect library.
+
+## Experiment application
+
+The Typer entry point in `experiment/src/experiment/cli/_loader.py` registers
+commands from `cli/run.py`, `cli/score.py`, and `cli/archive.py`. Those commands
+call the service façades, which compose the production operations:
+
+| Use case | Workflow and port definitions | Production composition and implementations |
+|---|---|---|
+| Run and trial | `services/run_workflow.py`: `RunOperations`, `CellSetupOperations`; `services/trial_workflow.py`: `TrialOperations` | `services/runs.py` connects task discovery, run storage, clock, scoring, measurement, and runner dispatch to `adapters/task_repository.py`, `adapters/run_store.py`, `adapters/harness_io.py`, and `services/runners/`. |
+| Score and load summaries | `services/scoring_workflow.py`: `RescoreOperations`, `SummaryReader` | `services/scoring.py` connects task and run storage, `adapters/run_archive.py`, and the independent `experiment/oracle/` evaluators. |
+| Pack, inspect, and render archives | `services/archive_workflow.py`: `PackOperations`, `CollectionOperations`, `ArchiveReader` | `services/archive.py` composes storage, artifact collection, `RunArchive`, measurement, harvest, and summary services. |
+| Model and tool execution | `services/runners/ports.py`: `HarnessPorts` and its component protocols | `services/runners/ollama.py` constructs the default chat, MCP, workspace, sandbox, and cache adapters. |
+
+Paths in this table are relative to `experiment/src/experiment/` unless a full
+repository path is shown. The façade modules are composition boundaries, not
+pure workflows: they intentionally import concrete adapters. The migrated
+workflow modules are narrower than the entire services package. Other services
+and the plugin session façade still contain concrete composition or I/O; this
+page does not claim that all application code is pure.
+
+### A fake-port example
+
+`experiment/tests/services/test_run_workflow.py` exercises task selection and
+ordering without starting runners or reading the task repository. Its fake
+supplies `discover_tasks`, `load_task`, and `run_trial` to `execute_trials`:
+
+```python
+operations = FakeOperations()
+results = execute_trials(Path("suite"), spec, operations)
+assert operations.calls == [
+    ("second", arm, repetition)
+    for arm in ("A", "B")
+    for repetition in range(1, spec.repetitions + 1)
+]
+```
+
+The test defines `FakeOperations`, constructs a `RunSpec`, and selects the
+second task. Related fake-port tests cover trial failure, score loading, archive
+collection and writing, and session persistence failures. Existing BDD tests
+exercise the public CLI and plugin actions rather than replacing them with fakes.
+
+## QGIS human-reference plugin
+
+`experiment-qgis-plugin/experiment_plugin/plugin.py` registers SDK actions and
+composes session dependencies with `default_session_ports()`. The lifecycle is
+implemented in `session.py`; `SessionPorts`, `EventTracker`, and
+`ObservationSubscription` are declared in `_session_ports.py`. The default
+session façade delegates to `_tasks.py`, `_session_io.py`, `_io.py`, and
+`_versions.py`. Its core modules must not import QGIS, Qt, or `qgis_sdk`.
+
+The SDK action owns `_SessionResources`, a child SDK scope and a session's
+`HostHooks` subscription from `host_observation.py`. Hooks gate callbacks while
+paused and disconnect them on scope closure. Ending, abandoning, and unloading
+retire the active session; setup, pause, and resume failures attempt cleanup.
+An injected subscription can replace the host hooks for tests. Failed hook
+connections are reported as incomplete observations, not as proof that an event
+did not happen. The default session port implementations still live alongside
+the lifecycle in `session.py`; the contract does not prohibit that composition.
+
+## Errors and ownership
+
+- Run selection, storage, oracle, and unexpected setup failures propagate. Trial
+  drivers retain the existing behavior: token-cap exceptions produce an aborted
+  trial; other driver exceptions produce an error trial, after which scoring runs.
+  Driver tracebacks are available through debug logging.
+- Invalid run specifications and missing summaries have application exceptions
+  mapped at the CLI boundary to the existing failure exit code. Archive harvest
+  errors are deferred until archive writing and notices complete.
+- Default live runners own their chat client and close it in `finally`; injected
+  `HarnessPorts` stay caller-owned. The MCP context owns its worker and transport.
+  Failed acquisition and interruption request cancellation, and pending callers
+  receive a chained error if the worker stops. The worker join is bounded; Python
+  cannot forcibly stop a thread that ignores cancellation.
+- The completion cache opens a handle per operation. Sandbox directories are
+  temporary, and `subprocess.run` waits for the direct child and kills it on
+  timeout. These guarantees do not extend to detached descendants.
+- A plugin session owns its observation subscription through its SDK scope. The
+  tracker and record store follow the existing append and atomic-write ordering;
+  a record is published only after the terminal event is written. Failed ending
+  can resume hooks only when the event log remains unchanged.
+
+The detailed experiment ownership notes are in
+`experiment/src/experiment/services/RESOURCE_OWNERSHIP.md`.
+
+## Enforced boundaries and compatibility
+
+`pyproject.toml` defines the shipped import-linter contracts. The four experiment
+workflow modules cannot import `experiment.adapters`, `experiment.cli`, Typer,
+or Rich, including paths found indirectly by import-linter. The plugin core
+contract forbids QGIS, Qt, and SDK imports in its listed modules, including
+`_session_ports.py`. The separate façades and plugin action module are not
+included in those focused workflow restrictions. Static import contracts are not
+a proof that an operation has no side effects or that every module in a layer is
+port-driven.
+
+`experiment/tests/test_architecture.py` checks the real graph and mutates copies
+to verify that representative forbidden imports break the configured contracts.
+`pixi run tools run architecture`, `pixi run tools run check`, and
+`pixi run tools run prose` provide the repository checks.
+
+Public command names, arguments, trial order, transcript events, directory and
+ZIP layouts, records, and exit behavior remain compatibility boundaries. Keep
+the project's task, trial, run, arm, and human-reference terminology consistent.
+Unknown consent, isolation, host observations, and oracle evidence remain
+unknown rather than becoming fabricated values. Human-reference sessions are
+descriptive, not an experimental arm. Prototype output is not a study result;
+the protocol stays open until preregistration, and private or unpublished
+research evidence must not be committed.
