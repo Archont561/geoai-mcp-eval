@@ -133,6 +133,22 @@ def _assert_plugin_contract_bites(
         target.write_text(original, encoding="utf-8")
 
 
+def _assert_workflow_contract_bites(
+    project: Path, module_name: str, source: str, violation: str
+) -> None:
+    target = project / "experiment" / "services" / f"{module_name}.py"
+    original = target.read_text(encoding="utf-8")
+    target.write_text(f"{source}\n{original}", encoding="utf-8")
+    try:
+        result = _lint(project, project)
+        assert result.returncode != 0, result.stdout + result.stderr
+        contract = "Run trial orchestration depends on ports, not concrete adapters"
+        assert f"{contract} BROKEN" in result.stdout
+        assert violation in result.stdout
+    finally:
+        target.write_text(original, encoding="utf-8")
+
+
 def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> None:
     """Exercise the real configuration on the real graph and mutated copies."""
     result = _lint(
@@ -147,8 +163,10 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
     analysis_cache = "Analysis never imports or reads the LLM completion cache"
     analysis_no_subproc = "Analysis never shells out via subprocess or gh CLI"
     plugin_core = "QGIS plugin core has no QGIS, Qt, or qgis_sdk imports"
+    workflows = "Run trial orchestration depends on ports, not concrete adapters"
     for name in (
         layers,
+        workflows,
         no_frameworks,
         svc_io,
         cli_io,
@@ -298,6 +316,29 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
         ),
     ):
         _assert_shipped_contract_bites(tmp_path, package, source, contract, violation)
+    for name in ("run_workflow", "trial_workflow", "scoring_workflow", "archive_workflow"):
+        _assert_workflow_contract_bites(
+            tmp_path,
+            name,
+            "from experiment.adapters import run_store",
+            "experiment.adapters.run_store",
+        )
+    _assert_workflow_contract_bites(
+        tmp_path, "run_workflow", "from experiment.cli import run", "experiment.cli.run"
+    )
+    _assert_workflow_contract_bites(
+        tmp_path,
+        "reports",
+        "from experiment.adapters import run_store",
+        "experiment.adapters.run_store",
+    )
+    _assert_plugin_contract_bites(
+        tmp_path,
+        "_session_ports",
+        "import qgis",
+        plugin_core,
+        "experiment_plugin._session_ports is not allowed to import qgis",
+    )
     _assert_plugin_contract_bites(
         tmp_path,
         "metrics",

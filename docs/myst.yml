@@ -36,6 +36,7 @@ project:
         - file: study/hypotheses.md
         - file: study/experiment.md
         - file: study/implementation.md
+        - file: study/application-composition.md
     - title: Findings
       children:
         - file: findings/results.md
