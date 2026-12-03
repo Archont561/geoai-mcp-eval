@@ -8,7 +8,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from experiment.domain.run import ExperimentRun, RunProvenance
-from experiment.services.archive_workflow import PackOptions, TrialPayloads, pack_archive
+from experiment.services.archive_support.archive_workflow import (
+    PackOptions,
+    TrialPayloads,
+    pack_archive,
+)
 
 
 class FakePack:
@@ -62,7 +66,7 @@ def test_archive_written_before_harvest_error_is_reported(failed: bool) -> None:
 
 @given(cached=st.one_of(st.none(), st.text()))
 def test_archive_reader_uses_cached_summary_or_overview(cached: str | None) -> None:
-    from experiment.services.archive_workflow import inspect_archive, render_summary
+    from experiment.services.archive_support.archive_workflow import inspect_archive, render_summary
 
     class Reader:
         def read(self, path: Path) -> tuple[ExperimentRun, str | None]:
@@ -107,7 +111,7 @@ def test_collection_uses_artifact_and_measurement_ports(known_task: bool) -> Non
     from dataclasses import dataclass
 
     from experiment.domain.run import TrialMeasurement
-    from experiment.services.archive_workflow import collect_trials
+    from experiment.services.archive_support.archive_workflow import collect_trials
 
     @dataclass(frozen=True)
     class Trial:

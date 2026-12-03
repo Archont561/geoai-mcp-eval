@@ -6,7 +6,7 @@ from typing import Any
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from experiment.services.trial_workflow import run_trial
+from experiment.services.run_support.trial_workflow import run_trial
 
 
 class Measurement:

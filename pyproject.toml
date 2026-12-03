@@ -71,7 +71,7 @@ layers = [
 [[tool.importlinter.contracts]]
 name = "Run trial orchestration depends on ports, not concrete adapters"
 type = "forbidden"
-source_modules = ["experiment.services.run_workflow", "experiment.services.scoring_workflow", "experiment.services.archive_workflow", "experiment.services.trial_workflow"]
+source_modules = ["experiment.services.run_support.run_workflow", "experiment.services.scoring_workflow", "experiment.services.archive_support.archive_workflow", "experiment.services.run_support.trial_workflow"]
 forbidden_modules = ["experiment.adapters", "experiment.cli", "typer", "rich"]
 allow_indirect_imports = false
 

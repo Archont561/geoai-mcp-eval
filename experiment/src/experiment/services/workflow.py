@@ -19,8 +19,8 @@ from experiment.adapters.github_workflow import GitHubWorkflowAdapter
 from experiment.adapters.task_repository import discover_task_ids
 from experiment.services import scoring as scoring_service
 from experiment.services import tasks as tasks_service
-from experiment.services import workflow_pilot
-from experiment.services.workflow_pilot import WorkflowCellSpec
+from experiment.services.workflow_support import workflow_pilot
+from experiment.services.workflow_support.workflow_pilot import WorkflowCellSpec
 
 OLLAMA_API = ollama_adapter.DEFAULT_BASE_URL
 

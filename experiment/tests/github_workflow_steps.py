@@ -10,7 +10,8 @@ from typer.testing import CliRunner
 from experiment.adapters import subprocess_runner
 from experiment.adapters.github_workflow import GitHubWorkflowAdapter
 from experiment.cli import app
-from experiment.services import backend_check, workflow, workflow_summary
+from experiment.services import backend_check, workflow
+from experiment.services.workflow_support import workflow_summary
 
 
 @given("a hosted workflow collecting progress and summary reports")

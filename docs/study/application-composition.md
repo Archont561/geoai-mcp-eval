@@ -18,9 +18,9 @@ call the service façades, which compose the production operations:
 
 | Use case | Workflow and port definitions | Production composition and implementations |
 |---|---|---|
-| Run and trial | `services/run_workflow.py`: `RunOperations`, `CellSetupOperations`; `services/trial_workflow.py`: `TrialOperations` | `services/runs.py` connects task discovery, run storage, clock, scoring, measurement, and runner dispatch to `adapters/task_repository.py`, `adapters/run_store.py`, `adapters/harness_io.py`, and `services/runners/`. |
+| Run and trial | `services/run_support/run_workflow.py`: `RunOperations`, `CellSetupOperations`; `services/run_support/trial_workflow.py`: `TrialOperations` | `services/runs.py` connects task discovery, run storage, clock, scoring, measurement, and runner dispatch to `adapters/task_repository.py`, `adapters/run_store.py`, `adapters/harness_io.py`, and `services/runners/`. |
 | Score and load summaries | `services/scoring_workflow.py`: `RescoreOperations`, `SummaryReader` | `services/scoring.py` connects task and run storage, `adapters/run_archive.py`, and the independent `experiment/oracle/` evaluators. |
-| Pack, inspect, and render archives | `services/archive_workflow.py`: `PackOperations`, `CollectionOperations`, `ArchiveReader` | `services/archive.py` composes storage, artifact collection, `RunArchive`, measurement, harvest, and summary services. |
+| Pack, inspect, and render archives | `services/archive_support/archive_workflow.py`: `PackOperations`, `CollectionOperations`, `ArchiveReader` | `services/archive.py` composes storage, artifact collection, `RunArchive`, measurement, harvest, and summary services. |
 | Model and tool execution | `services/runners/ports.py`: `HarnessPorts` and its component protocols | `services/runners/ollama.py` constructs the default chat, MCP, workspace, sandbox, and cache adapters. |
 
 Paths in this table are relative to `experiment/src/experiment/` unless a full
@@ -30,9 +30,17 @@ workflow modules are narrower than the entire services package. Other services
 and the plugin session façade still contain concrete composition or I/O; this
 page does not claim that all application code is pure.
 
+The run and trial port workflows and specification parsing live in
+`services/run_support/`; archive orchestration and notices live in
+`services/archive_support/`; hosted pilot execution and summary rendering live
+in `services/workflow_support/`. The existing `services.runs`, `services.archive`,
+and `services.workflow` composition boundaries remain in place. The moved
+implementation module paths are internal and have changed; CLI commands,
+Tasknest tasks, and the installed command remain the supported entry points.
+
 ### A fake-port example
 
-`experiment/tests/services/test_run_workflow.py` exercises task selection and
+`experiment/tests/services/run_support/test_run_workflow.py` exercises task selection and
 ordering without starting runners or reading the task repository. Its fake
 supplies `discover_tasks`, `load_task`, and `run_trial` to `execute_trials`:
 

@@ -1,4 +1,4 @@
-"""Unit tests for ``experiment.services.workflow_summary``."""
+"""Unit tests for ``experiment.services.workflow_support.workflow_summary``."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from experiment.services import workflow_summary
+from experiment.services.workflow_support import workflow_summary
 
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
