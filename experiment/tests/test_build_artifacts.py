@@ -39,6 +39,9 @@ def _candidate(tmp_path: Path) -> tuple[Path, Path]:
         plugin_zip.writestr("experiment_plugin/_vendor/qgis_sdk/__init__.py", "")
         for name in (
             "_io.py",
+            "runtime/__init__.py",
+            "runtime/session_lifecycle.py",
+            "runtime/session_resources.py",
             "observation/__init__.py",
             "observation/host_observation.py",
             "observation/metrics.py",
