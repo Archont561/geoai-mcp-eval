@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 
 from experiment.cli._context import get_context
-from experiment.cli.run._execution import _RUN_FIELDS, _RunOptions, execute_run
+from experiment.cli.run._execution import RunOptions, execute_run
 from experiment.cli.run._options import (
     BACKEND_OPTION,
     CACHE_DIR_OPTION,
@@ -24,7 +24,7 @@ from experiment.cli.run._options import (
 )
 
 
-def run_codegen(  # noqa: CC102
+def run_codegen(  # noqa: CC101, CC102
     ctx: typer.Context,
     driver: str = DRIVER_OPTION,
     model: str | None = MODEL_OPTION,
@@ -40,10 +40,22 @@ def run_codegen(  # noqa: CC102
     pack_zip: bool = PACK_ZIP_OPTION,
 ) -> None:
     """Run Arm B (free Python/PyQGIS codegen paradigm) trials (enforcement fixed to none)."""
-    t1 = ("B", task, root, output_dir, "none", repetitions)
-    t2 = (driver, backend, model, host)
-    t3 = (max_cell_tokens, use_cache, cache_dir, pack_zip)
     execute_run(
-        _RunOptions.model_validate(dict(zip(_RUN_FIELDS, t1 + t2 + t3, strict=True))),
+        RunOptions(
+            arms="B",
+            task=task,
+            root=root,
+            output_dir=output_dir,
+            enforce="none",
+            repetitions=repetitions,
+            driver=driver,
+            backend=backend,
+            model=model,
+            host=host,
+            max_cell_tokens=max_cell_tokens,
+            use_cache=use_cache,
+            cache_dir=cache_dir,
+            pack_zip=pack_zip,
+        ),
         get_context(ctx),
     )

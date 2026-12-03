@@ -2,6 +2,9 @@
 
 import typer
 
+from experiment.cli._common_options import MODEL_OPT as CELL_MODEL_OPT
+from experiment.cli._common_options import RUN_ID_OPT as CELL_RUN_ID_OPT
+
 ROOT_OPTION = typer.Option(None, "--root", help="Task suite root directory")
 
 DRIVER_OPTION = typer.Option(
@@ -77,13 +80,6 @@ CELL_ENFORCE_OPT = typer.Option(
     "N3", "--enforce", envvar="EXPERIMENT_ENFORCE", help="MCP enforcement depth (N1..N4)"
 )
 
-CELL_MODEL_OPT = typer.Option(
-    "qwen2.5:3b", "--model", envvar=["EXPERIMENT_MODEL", "MODEL"], help="Ollama model tag"
-)
-
-CELL_RUN_ID_OPT = typer.Option(
-    "", "--run-id", envvar=["EXPERIMENT_RUN_ID", "RUN_ID"], help="Run identifier"
-)
 
 CELL_CACHE_OPT = typer.Option(
     False,
@@ -92,3 +88,5 @@ CELL_CACHE_OPT = typer.Option(
     envvar="EXPERIMENT_USE_LLM_CACHE",
     help="Use local SQLite LLM completion cache",
 )
+
+__all__ = ["CELL_MODEL_OPT", "CELL_RUN_ID_OPT"]
