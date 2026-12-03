@@ -7,16 +7,17 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
-from rich.table import Table
-from rich.text import Text
 
+from experiment.cli._context import get_context
+from experiment.cli._defaults import CONFIG
+from experiment.cli._presentation.archive import print_archive_overview
+from experiment.cli._wiring import initialize_context
 from experiment.domain.run import RunStage
-from experiment.services import archive as archive_service
-from experiment.services import config as config_service
+from experiment.services.archive import PackOptions
 
 app = typer.Typer(help="Pack, summarize, inspect, and prune RunArchive zip bundles.")
+app.callback()(initialize_context)
 console = Console(highlight=False)
-_CFG = config_service.get_config()
 
 HARVEST_DIR_OPT = typer.Option(
     Path("harvest"),
@@ -34,13 +35,13 @@ JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 ARMS_OPT = typer.Option("A,B", "--arms", envvar="EXPERIMENT_ARMS", help="Expected arms (e.g. A,B)")
 REPS_OPT = typer.Option(2, "--repetitions", envvar="EXPERIMENT_REPETITIONS", help="Repetitions")
 FAIL_MISSING_OPT = typer.Option(
-    _CFG.archive.fail_on_missing,
+    CONFIG.archive.fail_on_missing,
     "--fail-on-missing/--no-fail-on-missing",
     envvar="EXPERIMENT_FAIL_ON_MISSING",
     help="Fail when expected trials are missing or executions failed",
 )
 SKIP_ORACLE_OPT = typer.Option(
-    _CFG.archive.skip_oracle,
+    CONFIG.archive.skip_oracle,
     "--skip-oracle/--no-skip-oracle",
     envvar="EXPERIMENT_SKIP_ORACLE",
     help="Skip oracle determinism gate (smoke stage only)",
@@ -52,7 +53,7 @@ HARVEST_FLAG_OPT = typer.Option(
     help="Run harvest completeness/determinism gate before zipping",
 )
 STAGE_OPT = typer.Option(
-    _CFG.experiment.default_stage,
+    CONFIG.experiment.default_stage,
     "--stage",
     envvar="EXPERIMENT_STAGE",
     help="Run stage (preflight|smoke|pilot|study)",
@@ -83,7 +84,8 @@ def _emit_pack_report(run_id: str, stage: str, trial_count: int, zip_path: Path)
 
 
 @app.command()
-def pack(  # noqa: CC102
+def pack(  # noqa: CC101, CC102
+    ctx: typer.Context,
     harvest_dir: Path = HARVEST_DIR_OPT,
     output: Path | None = OUTPUT_ZIP_OPT,
     run_id: str = RUN_ID_OPT,
@@ -96,7 +98,7 @@ def pack(  # noqa: CC102
 ) -> None:
     """Merge trial outputs into one validated RunArchive zip and render summary."""
     parsed_arms = tuple(p.strip() for p in arms.split(",") if p.strip()) or ("A", "B")
-    opts = archive_service.PackOptions(
+    opts = PackOptions(
         source_dir=harvest_dir,
         output_zip=output,
         run_id=run_id,
@@ -108,7 +110,7 @@ def pack(  # noqa: CC102
         run_harvest=run_harvest,
     )
     try:
-        run, zip_path = archive_service.pack_archive(opts)
+        run, zip_path = get_context(ctx).archive.pack_archive(opts)
     except RuntimeError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -116,48 +118,31 @@ def pack(  # noqa: CC102
 
 
 @app.command()
-def summary(harvest_dir: Path = HARVEST_DIR_OPT, run_id: str = RUN_ID_OPT) -> None:
+def summary(
+    ctx: typer.Context, harvest_dir: Path = HARVEST_DIR_OPT, run_id: str = RUN_ID_OPT
+) -> None:
     """Render Markdown summary from a RunArchive zip or harvest directory."""
-    markdown = archive_service.render_summary(harvest_dir, run_id=run_id)
+    markdown = get_context(ctx).archive.render_summary(harvest_dir, run_id=run_id)
     typer.echo(markdown)
 
 
 @app.command()
-def inspect(archive_path: Path = ARCHIVE_ARG, as_json: bool = JSON_OPTION) -> None:
+def inspect(
+    ctx: typer.Context, archive_path: Path = ARCHIVE_ARG, as_json: bool = JSON_OPTION
+) -> None:
     """Validate RunArchive integrity and print a Rich overview of trials and scores."""
-    overview = archive_service.inspect_archive(archive_path)
+    overview = get_context(ctx).archive.inspect_archive(archive_path)
     if as_json:
         typer.echo(json.dumps(overview.to_dict(), indent=2, sort_keys=True))
         return
-    table = Table(
-        title=f"RunArchive · {overview.run_id} ({overview.stage})",
-        header_style="bold cyan",
-    )
-    for col in ("trial_id", "paradigm", "enforcement", "rep", "TSR", "MPS"):
-        table.add_column(col)
-    for row in overview.trials:
-        tsr_cell = "1" if row.task_success else "0"
-        mps_cell = f"{row.predicate_score:.2f}"
-        table.add_row(
-            row.trial_id,
-            row.paradigm,
-            row.enforcement_level,
-            str(row.repetition),
-            tsr_cell,
-            mps_cell,
-        )
-    console.print(table)
-    trials = overview.trial_count
-    tsr = f"{overview.task_success_rate:.2%}"
-    mps = f"{overview.mean_predicate_score:.4f}"
-    console.print(Text(f"trials={trials}  TSR={tsr}  MPS={mps}", style="bold green"))
+    print_archive_overview(console, overview)
 
 
 @app.command("prune-ci")
-def prune_ci(keep: str = KEEP_OPT, gh_run_id: str = GH_RUN_ID_OPT) -> None:
+def prune_ci(ctx: typer.Context, keep: str = KEEP_OPT, gh_run_id: str = GH_RUN_ID_OPT) -> None:
     """Delete intermediate GitHub Actions artifacts for the current run except KEEP."""
     try:
-        deleted = archive_service.prune_ci_artifacts(keep, run_id=gh_run_id)
+        deleted = get_context(ctx).archive.prune_ci_artifacts(keep, run_id=gh_run_id)
     except RuntimeError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc

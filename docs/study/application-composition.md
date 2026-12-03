@@ -150,3 +150,48 @@ packages; `plugin.py` remains the QGIS composition root and `_io.py` is shared.
 The session and review packages expose their established public APIs. The standalone
 `python -m experiment_plugin.review` command remains supported. Internal helper
 paths changed; the review and session core remains independent of QGIS imports.
+
+## CLI composition and presentation
+
+The public entry points remain `python -m experiment`, the installed experiment
+command, and the Tasknest workflow commands. The loader discovers non-private
+command modules in sorted order. The current inventory is:
+
+| Group | Commands | Capabilities |
+| --- | --- | --- |
+| `tasks` | `ls`, `show`, `validate` | Task discovery and validation |
+| `score` | `eval`, `determinism`, `show` | Scoring and task lookup |
+| `archive` | `pack`, `summary`, `inspect`, `prune-ci` | Archive and workflow summaries |
+| `env` | `preflight`, `model`, `backend-check`, `config`, `mcp-ops`, `mcp-selftest`, `qgis check`, `qgis run` | Workflow, backend, configuration, MCP and QGIS |
+| `run` | `mcp`, `all`, `codegen`, `trial`, `smoke` | Runs, workflow trials, tasks and optional archive packing |
+
+`run cell` remains a hidden alias for `run trial`. The root callback installs a
+new `CliContext` for each invocation; an explicitly supplied context is retained.
+It contains typed capability protocols, not a global mutable service locator.
+Production composition in `_wiring.py` binds those protocols to service modules;
+constructing the context does not open network, process, or GIS resources.
+Services acquire their external resources when called. Nested commands obtain the
+root context with `get_context`. A command group invoked directly uses the same initializer, retaining a supplied
+context or creating its own. Root and group help do not call services.
+
+Command modules may import service data types and exceptions but invoke operations
+only through their context. `_defaults.py` is the composition exception for
+Typer's import-time option defaults. It loads the configuration and task roots
+when command modules are discovered, as before, so help and environment option
+precedence do not silently change; a new context does not reload these defaults.
+`--config` on `env config` remains an inspection option, not a global override.
+The architecture test checks individual imported symbols because module-level
+import-linter rules cannot distinguish a data type from an implementation call.
+It also checks representative prohibited imports, while import-linter continues
+to enforce the service, adapter, and framework boundaries.
+
+Rich terminal tables and panels live under `cli/_presentation`; command handlers
+choose JSON or human output, manage errors, exits and progress, and call services.
+Archive fallback Markdown and workflow Markdown are persisted output, not Rich
+presentation: archive summaries prefer cached text verbatim, while workflow
+summary collection reads the harvest and the pure formatter constructs Markdown.
+The workflow still appends the rendered text to the GitHub step summary and writes
+`summary.md` in the same order. That ownership keeps archive and CI consumers
+independent of Typer and Rich. CLI tests can construct fresh protocol-constrained
+service doubles per invocation or property example; behavioural scenarios still
+exercise the real wiring.

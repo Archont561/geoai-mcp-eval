@@ -1,4 +1,4 @@
-"""Unit tests for ``experiment.cli._render``."""
+"""Unit tests for ``experiment.cli._presentation.scores``."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from rich.console import Console
 
-from experiment.cli._render import print_score_table
+from experiment.cli._presentation.scores import print_score_table
 from experiment.services.reports import CellSummary, CheckView, RunSummary
 
 

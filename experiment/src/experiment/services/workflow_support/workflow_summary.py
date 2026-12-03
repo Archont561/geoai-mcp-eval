@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -87,25 +88,65 @@ def _what_happened_lines(report: CompletenessReport | None) -> list[str]:
     return lines
 
 
-def _smoke_line(model_smoke: Path) -> str:
-    payload = run_store.read_json_mapping(model_smoke)
-    if payload is None:
-        return "- Smoke completion: unreadable"
-    response = payload.get("response", "")
-    return f"- Smoke completion: `{str(response).strip()[:80]}`"
+@dataclass(frozen=True)
+class SummaryData:
+    """Collected values required to render the persisted workflow digest."""
+
+    run_id: str
+    pins: dict[str, str]
+    run_url: str
+    report: CompletenessReport | None
+    digest: str | None
+    smoke_present: bool
+    smoke_response: str | None
+    generated_at: datetime
 
 
-def _model_lines(harvest: Path) -> list[str]:
-    digest = run_store.find_first(harvest, "model-digest.txt")
-    model_smoke = run_store.find_first(harvest, "model-smoke.json")
-    if not digest and not model_smoke:
+def _collect_summary(harvest: Path, rid: str, adapter: GitHubWorkflowAdapter) -> SummaryData:
+    report = _completeness_report(harvest)
+    pins = run_store.read_env_pins(harvest)
+    run_url = adapter.run_url()
+    digest_path = run_store.find_first(harvest, "model-digest.txt")
+    smoke_path = run_store.find_first(harvest, "model-smoke.json")
+    digest = run_store.read_text(digest_path).strip() if digest_path else None
+    payload = run_store.read_json_mapping(smoke_path) if smoke_path else None
+    response = str(payload.get("response", "")).strip()[:80] if payload is not None else None
+    return SummaryData(
+        rid, pins, run_url, report, digest, smoke_path is not None, response, datetime.now(UTC)
+    )
+
+
+def _model_lines(data: SummaryData) -> list[str]:
+    if data.digest is None and not data.smoke_present:
         return []
     lines = ["", "## Model", ""]
-    if digest:
-        lines.append(f"- Pin: `{run_store.read_text(digest).strip()}`")
-    if model_smoke:
-        lines.append(_smoke_line(model_smoke))
+    if data.digest is not None:
+        lines.append(f"- Pin: `{data.digest}`")
+    if data.smoke_present:
+        if data.smoke_response is None:
+            lines.append("- Smoke completion: unreadable")
+        else:
+            lines.append(f"- Smoke completion: `{data.smoke_response}`")
     return lines
+
+
+def format_summary(data: SummaryData) -> str:
+    """Format collected values without reading artifacts or producing side effects."""
+    lines = _header_lines(data.run_id, data.pins)
+    lines += _artifact_lines(data.run_url, data.run_id)
+    lines += _what_happened_lines(data.report)
+    lines += _model_lines(data)
+    lines += [
+        "",
+        "## Next steps",
+        "",
+        "- If trials failed: inspect the per-trial artifact before re-running.",
+        "- If INCOMPLETE: fix the failing trials; missing runs are never invented.",
+        "- Protocol deviations must be logged in docs/study/implementation.md.",
+        f"_(generated {data.generated_at.isoformat()})_",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def render_summary(
@@ -118,22 +159,7 @@ def render_summary(
     repo_root = find_repo_root()
     harvest = harvest_dir if harvest_dir.is_absolute() else (repo_root / harvest_dir)
     rid = adapter.resolve_run_id(run_id, fallback_local=False)
-    report = _completeness_report(harvest)
-    lines = _header_lines(rid, run_store.read_env_pins(harvest))
-    lines += _artifact_lines(adapter.run_url(), rid)
-    lines += _what_happened_lines(report)
-    lines += _model_lines(harvest)
-    lines += [
-        "",
-        "## Next steps",
-        "",
-        "- If trials failed: inspect the per-trial artifact before re-running.",
-        "- If INCOMPLETE: fix the failing trials; missing runs are never invented.",
-        "- Protocol deviations must be logged in docs/study/implementation.md.",
-        f"_(generated {datetime.now(UTC).isoformat()})_",
-        "",
-    ]
-    markdown = "\n".join(lines)
+    markdown = format_summary(_collect_summary(harvest, rid, adapter))
     adapter.write_step_summary(markdown)
     run_store.write_text(harvest / "summary.md", markdown)
     return markdown

@@ -13,7 +13,12 @@ from pathlib import Path
 
 import typer
 
+from experiment.cli._wiring import initialize_context
+
 app = typer.Typer(help="Thesis experiment CLI: tasks, runs, scoring, archiving, and environments.")
+
+
+app.callback()(initialize_context)
 
 _cli_dir = Path(__file__).resolve().parent
 

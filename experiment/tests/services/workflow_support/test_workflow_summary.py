@@ -37,3 +37,26 @@ def test_render_summary_markdown_from_harvest_dir(tmp_path: Path, run_id: str, s
     assert run_id in md
     assert sha in md
     assert "COMPLETE" in md
+
+
+@given(digest=st.text(alphabet="abcdef0123", max_size=10), response=st.text(max_size=30))
+def test_format_summary_is_deterministic_and_preserves_model_data(
+    digest: str, response: str
+) -> None:
+    from datetime import UTC, datetime
+
+    data = workflow_summary.SummaryData(
+        run_id="r1",
+        pins={"repo_sha": "sha"},
+        run_url="",
+        report=None,
+        digest=digest,
+        smoke_present=True,
+        smoke_response=response,
+        generated_at=datetime(2025, 1, 1, tzinfo=UTC),
+    )
+    text = workflow_summary.format_summary(data)
+    assert text == workflow_summary.format_summary(data)
+    assert f"- Pin: `{digest}`" in text
+    assert f"- Smoke completion: `{response}`" in text
+    assert "_(generated 2025-01-01T00:00:00+00:00)_" in text
