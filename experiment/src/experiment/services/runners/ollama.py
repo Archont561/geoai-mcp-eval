@@ -65,11 +65,16 @@ def _build_default_ports(req: TrialRequest) -> HarnessPorts:
     cache: CompletionCachePort | None = (
         CompletionCache(req.cache_dir) if (req.use_cache and req.model_digest) else None
     )
+    # Create the owned chat client last: if another dependency fails during
+    # setup there is then no live client to leak before the runner's finally.
+    sandbox = SubprocessCodeSandbox()
+    workspace = FilesystemCellWorkspace()
+    chat = create_chat_gateway(profile)
     return HarnessPorts(
-        chat=create_chat_gateway(profile),
+        chat=chat,
         open_tools=McpToolSession,
-        sandbox=SubprocessCodeSandbox(),
-        workspace=FilesystemCellWorkspace(),
+        sandbox=sandbox,
+        workspace=workspace,
         cache=cache,
     )
 

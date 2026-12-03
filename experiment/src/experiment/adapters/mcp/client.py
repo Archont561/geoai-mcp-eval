@@ -108,6 +108,12 @@ class McpToolSession:
         self._queue: asyncio.Queue[_SessionRequest] | None = None
         self._ready: concurrent.futures.Future[None] = concurrent.futures.Future()
         self._thread: threading.Thread | None = None
+        self._task: asyncio.Task[None] | None = None
+        self._closing = threading.Event()
+        self._lock = threading.Lock()
+        self._pending: set[concurrent.futures.Future[Any]] = set()
+        self._worker_error: BaseException | None = None
+        self._stopped = False
 
     async def _dispatch_request(self, session: ClientSession, action: str, payload: Any) -> Any:
         if action == "list_specs":
@@ -120,6 +126,9 @@ class McpToolSession:
     async def _serve(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue()
+        self._task = asyncio.current_task()
+        if self._closing.is_set():
+            return
         try:
             async with (
                 stdio_client(self._params) as (read, write),
@@ -129,8 +138,9 @@ class McpToolSession:
                 self._ready.set_result(None)
                 await self._drain_queue(session)
         except Exception as exc:
-            if not self._ready.done():
-                self._ready.set_exception(exc)
+            if self._ready.done():
+                raise
+            self._ready.set_exception(exc)
 
     async def _drain_queue(self, session: ClientSession) -> None:
         assert self._queue is not None
@@ -147,11 +157,22 @@ class McpToolSession:
                 future.set_result(value)
 
     def _submit(self, action: str, payload: Any = None) -> Any:
-        if self._loop is None or self._queue is None:
-            raise RuntimeError("McpToolSession is not open")
         future: concurrent.futures.Future[Any] = concurrent.futures.Future()
-        self._loop.call_soon_threadsafe(self._queue.put_nowait, (action, payload, future))
-        return future.result()
+        with self._lock:
+            unavailable = self._stopped or self._closing.is_set()
+            if unavailable or self._loop is None or self._queue is None:
+                raise RuntimeError("McpToolSession is not open") from self._worker_error
+            self._pending.add(future)
+            try:
+                self._loop.call_soon_threadsafe(self._queue.put_nowait, (action, payload, future))
+            except BaseException:
+                self._pending.discard(future)
+                raise
+        try:
+            return future.result()
+        finally:
+            with self._lock:
+                self._pending.discard(future)
 
     def list_tool_specs(self) -> list[dict[str, Any]]:
         """Return OpenAI function-calling specs from the active MCP server."""
@@ -161,18 +182,55 @@ class McpToolSession:
         """Invoke one tool on the active MCP server."""
         return self._submit("call_tool", (name, arguments))
 
-    def close(self) -> None:
-        """Shut down the background event loop and stdio MCP subprocess."""
-        if self._loop is not None and self._queue is not None and not self._loop.is_closed():
-            self._loop.call_soon_threadsafe(self._queue.put_nowait, (None, None, None))
+    def close(self, *, cancel: bool = False) -> None:
+        """Shut down the event loop and subprocess; cancel an interrupted request if needed."""
+        self._closing.set()
+        if self._loop is not None and not self._loop.is_closed():
+            try:
+                if (cancel or not self._ready.done()) and self._task is not None:
+                    self._loop.call_soon_threadsafe(self._task.cancel)
+                elif self._queue is not None:
+                    self._loop.call_soon_threadsafe(self._queue.put_nowait, (None, None, None))
+            except RuntimeError:
+                # The worker may close its loop between the check and scheduling.
+                if not self._loop.is_closed():
+                    raise
         if self._thread is not None:
             self._thread.join(timeout=15)
-            self._thread = None
+            if not self._thread.is_alive():
+                self._thread = None
+
+    def _run_worker(self) -> None:
+        error: BaseException | None = None
+        try:
+            asyncio.run(self._serve())
+        except BaseException as exc:
+            error = exc
+        finally:
+            self._finish_worker(error)
+
+    def _finish_worker(self, error: BaseException | None) -> None:
+        with self._lock:
+            self._stopped = True
+            self._worker_error = error
+            if not self._ready.done():
+                self._ready.set_exception(
+                    error or RuntimeError("MCP session stopped during startup")
+                )
+            for future in self._pending:
+                if not future.done():
+                    failure = RuntimeError("MCP session stopped during request")
+                    failure.__cause__ = error
+                    future.set_exception(failure)
 
     def __enter__(self) -> McpToolSession:
-        self._thread = threading.Thread(target=lambda: asyncio.run(self._serve()), daemon=True)
+        self._thread = threading.Thread(target=self._run_worker, daemon=True)
         self._thread.start()
-        self._ready.result(timeout=30)
+        try:
+            self._ready.result(timeout=30)
+        except BaseException:
+            self.close()
+            raise
         return self
 
     def __exit__(
@@ -181,4 +239,4 @@ class McpToolSession:
         _exc: BaseException | None,
         _tb: TracebackType | None,
     ) -> None:
-        self.close()
+        self.close(cancel=_exc is not None and not isinstance(_exc, Exception))

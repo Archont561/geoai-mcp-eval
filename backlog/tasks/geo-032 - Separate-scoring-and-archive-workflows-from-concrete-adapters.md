@@ -1,9 +1,10 @@
 ---
 id: GEO-032
 title: Separate scoring and archive workflows from concrete adapters
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-03T09:59:00Z'
+updated_date: '2026-12-03T11:41:00Z'
 labels:
   - architecture
   - experiment
@@ -24,7 +25,13 @@ Apply dependency inversion to scoring and archive use cases after the run-orches
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Scoring and archive workflows consume application-owned artifact and storage interfaces, with production adapters assembled outside the workflow core.
-- [ ] #2 Run directories and ZIP archives retain compatible scores, manifests, validation, error behavior and public CLI output.
-- [ ] #3 Tests cover fake-port success and failure paths alongside existing archive and oracle integration scenarios; relevant import contracts and quality gates pass.
+- [x] #1 Scoring and archive workflows consume application-owned artifact and storage interfaces, with production adapters assembled outside the workflow core.
+- [x] #2 Run directories and ZIP archives retain compatible scores, manifests, validation, error behavior and public CLI output.
+- [x] #3 Tests cover fake-port success and failure paths alongside existing archive and oracle integration scenarios; relevant import contracts and quality gates pass.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Archive artifact collection, packing, inspection and summary rendering, and directory/archive rescoring and summary loading use workflow-owned operations. Existing facades compose adapters. Fake-port failure/success properties and directory/ZIP CLI and oracle/archive integration scenarios pass.
+<!-- SECTION:NOTES:END -->

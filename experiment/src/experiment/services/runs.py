@@ -7,12 +7,9 @@ results: outputs stay under --output-dir and retain their ``prototype`` label.
 
 from __future__ import annotations
 
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-
-from pydantic import BaseModel, ConfigDict
 
 from experiment.adapters import backends, run_store
 from experiment.adapters.harness_io import (
@@ -23,21 +20,19 @@ from experiment.adapters.harness_io import (
     resolve_output_dir,
 )
 from experiment.adapters.task_repository import discover_task_files, load_task
-from experiment.domain.cache_key import CacheStats
-from experiment.domain.run import EnforcementLevel, TrialKey, arm_to_paradigm
+from experiment.domain.run import EnforcementLevel, TrialKey, TrialMeasurement
 from experiment.domain.task import Task
-from experiment.domain.usage import (
-    TokenCapExceededError,
-    UsageAccumulator,
-    aggregate_run_usage,
-)
 from experiment.services.measurement import TrialMeasurementOptions, measure_trial
-from experiment.services.reports import CellSummary, RunSummary
+from experiment.services.reports import RunSummary
 from experiment.services.run_spec import RunSpecError, RunSpecInput, parse_enforce, parse_run_spec
+from experiment.services.run_workflow import CellSelection, execute_run, run_one_cell
+from experiment.services.run_workflow import RunContext as _RunContext
 from experiment.services.runners import ollama as drivers
 from experiment.services.runners import scripted
 from experiment.services.runners.ports import CellRequest, RunSpec, TrialRequest
 from experiment.services.scoring import score_cell
+from experiment.services.trial_workflow import TrialEconomics
+from experiment.services.trial_workflow import run_trial as execute_trial
 
 __all__ = [
     "TASK_ROOT",
@@ -57,23 +52,6 @@ __all__ = [
 ]
 
 
-class _RunContext(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    spec: RunSpec
-    output_root: Path
-    model_digest: str | None
-
-
-class _CellOutcome(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    status: str
-    error: str | None
-    abort_reason: str | None
-    wall_s: float
-
-
 def discover_tasks(root: Path) -> list[Path]:
     """The committed task YAML paths (excludes schema-v1.json)."""
     return discover_task_files(root)
@@ -87,105 +65,39 @@ _DRIVER_DISPATCH = {
 }
 
 
-def _execute_driver(active_req: CellRequest) -> _CellOutcome:
-    started = time.time()
-    driver_fn = _DRIVER_DISPATCH.get((active_req.driver, active_req.arm))
-    if driver_fn is None:
-        error = f"unknown driver/arm {active_req.driver}/{active_req.arm}"
-        append_transcript(active_req.cell, {"role": "harness", "content": f"trial error: {error}"})
-        return _CellOutcome(
-            status="error", error=error, abort_reason=None, wall_s=round(time.time() - started, 2)
-        )
-    try:
-        driver_fn(active_req)
-        return _CellOutcome(
-            status="ok", error=None, abort_reason=None, wall_s=round(time.time() - started, 2)
-        )
-    except TokenCapExceededError as exc:
-        return _CellOutcome(
-            status="aborted",
-            error=str(exc),
-            abort_reason=exc.reason,
-            wall_s=round(time.time() - started, 2),
-        )
-    except Exception as exc:
-        append_transcript(active_req.cell, {"role": "harness", "content": f"trial error: {exc}"})
-        return _CellOutcome(
-            status="error",
-            error=str(exc),
-            abort_reason=None,
-            wall_s=round(time.time() - started, 2),
-        )
+class _TrialOperations:
+    def time(self) -> float:
+        import time
 
+        return time.time()
 
-def _build_cell_meta(
-    active_req: CellRequest,
-    outcome: _CellOutcome,
-    score: dict[str, Any],
-    usage_summary: dict[str, Any],
-) -> dict[str, Any]:
-    cache_stats = active_req.cache_stats or CacheStats()
-    return {
-        "run_id": active_req.run_id,
-        "task": active_req.task.id,
-        "arm": active_req.arm,
-        "repetition": active_req.repetition,
-        "driver": active_req.driver,
-        "model": model_label(active_req.driver, active_req.model),
-        "model_digest": active_req.model_digest,
-        "cache_hit": cache_stats.all_hit,
-        "cache_hits": cache_stats.hits,
-        "cache_misses": cache_stats.misses,
-        "status": outcome.status,
-        "error": outcome.error,
-        "abort_reason": outcome.abort_reason,
-        "wall_s": outcome.wall_s,
-        "oracle_passed": score["passed"],
-        "usage": usage_summary,
-        "prototype": True,
-    }
+    def driver(self, request: CellRequest):
+        return _DRIVER_DISPATCH.get((request.driver, request.arm))
 
+    def append_transcript(self, cell: Path, record: dict[str, Any]) -> None:
+        append_transcript(cell, record)
 
-def _trial_key_for_cell(req: CellRequest) -> TrialKey:
-    paradigm = arm_to_paradigm(req.arm)
-    enforcement: EnforcementLevel = (
-        parse_enforce(req.enforce) if paradigm == "typed_mcp" else "none"
-    )
-    return TrialKey(
-        task_id=req.task.id,
-        paradigm=paradigm,
-        enforcement_level=enforcement,
-        repetition=req.repetition,
-    )
+    def score(self, task_path: Path, cell: Path) -> dict[str, Any]:
+        return score_cell(task_path, cell)
+
+    def measure(
+        self, task_path: Path, cell: Path, key: TrialKey, economics: TrialEconomics
+    ) -> TrialMeasurement:
+        opts = TrialMeasurementOptions(wall_seconds=economics.wall_s, token_usage=economics.usage)
+        return measure_trial(task_path, cell, key=key, options=opts)
+
+    def enforcement(self, value: str) -> EnforcementLevel:
+        return parse_enforce(value)
+
+    def write(self, path: Path, document: dict[str, Any]) -> None:
+        run_store.write_json(path, document)
+
+    def model_label(self, driver: str, model: str) -> str:
+        return model_label(driver, model)
 
 
 def run_cell(req: CellRequest) -> dict[str, Any]:
-    accumulator = req.usage or UsageAccumulator(max_cell_tokens=req.max_cell_tokens)
-    active_req = req.model_copy(
-        update={"usage": accumulator, "cache_stats": req.cache_stats or CacheStats()}
-    )
-    outcome = _execute_driver(active_req)
-    usage_summary = accumulator.to_summary()
-    append_transcript(
-        active_req.cell,
-        {"role": "harness", "event": "usage_summary", "usage": usage_summary},
-    )
-    score = score_cell(active_req.task_path, active_req.cell)
-    meta = _build_cell_meta(active_req, outcome, score, usage_summary)
-    measurement = measure_trial(
-        active_req.task_path,
-        active_req.cell,
-        key=_trial_key_for_cell(active_req),
-        options=TrialMeasurementOptions(
-            wall_seconds=outcome.wall_s,
-            token_usage=accumulator.to_token_usage(),
-        ),
-    )
-    run_store.write_json(
-        active_req.cell / "score.json",
-        {**score, "meta": meta, "measurement": measurement.model_dump(mode="json")},
-    )
-    return {**meta, "checks": score["checks"], "measurement": measurement.model_dump(mode="json")}
+    return execute_trial(req, _TrialOperations())
 
 
 # Existing callers and integrations may continue using ``run_cell``.
@@ -203,120 +115,41 @@ def _resolve_run_digest(spec: RunSpec) -> str | None:
         session.close()
 
 
-def _cell_meta_record(task: Task, arm: str, repetition: int, ctx: _RunContext) -> dict[str, Any]:
-    return {
-        "role": "meta",
-        "task": task.id,
-        "arm": arm,
-        "repetition": repetition,
-        "driver": ctx.spec.driver,
-        "model": model_label(ctx.spec.driver, ctx.spec.model),
-        "model_digest": ctx.model_digest,
-        "use_cache": ctx.spec.use_cache,
-        "max_cell_tokens": ctx.spec.max_cell_tokens,
-        "prototype": True,
-        "required_traps": list(task.required_traps),
-    }
+class _DefaultRunOperations:
+    """Bridge the run workflow to the current task and trial implementation."""
 
+    def __init__(self, ctx: _RunContext) -> None:
+        self.ctx = ctx
 
-def _run_one_cell(
-    task_path: Path, task: Task, arm: str, repetition: int, ctx: _RunContext
-) -> dict[str, Any]:
-    cell = cell_dir(ctx.output_root, task.id, arm, repetition)
-    append_transcript(cell, _cell_meta_record(task, arm, repetition, ctx))
-    req = CellRequest(
-        task_path=task_path,
-        task=task,
-        arm=arm,
-        driver=ctx.spec.driver,
-        cell=cell,
-        model=ctx.spec.model,
-        host=ctx.spec.host,
-        run_id=ctx.output_root.name,
-        profile=ctx.spec.profile,
-        max_cell_tokens=ctx.spec.max_cell_tokens,
-        backend_id=ctx.spec.backend_id,
-        model_digest=ctx.model_digest,
-        use_cache=ctx.spec.use_cache,
-        cache_dir=ctx.spec.cache_dir,
-        enforce=ctx.spec.enforce,
-        repetition=repetition,
-    )
-    return run_cell(req)
+    def now(self) -> datetime:
+        return datetime.now(UTC)
 
+    def write(self, path: Path, document: dict[str, Any]) -> None:
+        run_store.write_json(path, document)
 
-def _run_totals(cells: list[dict[str, Any]], run_usage: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "cells": len(cells),
-        "passed": sum(1 for c in cells if c["oracle_passed"]),
-        "aborted": sum(1 for c in cells if c["status"] == "aborted"),
-        "errored": sum(1 for c in cells if c["status"] == "error"),
-        "cache_hits": sum(int(c.get("cache_hits") or 0) for c in cells),
-        "cache_misses": sum(int(c.get("cache_misses") or 0) for c in cells),
-        "usage": run_usage,
-    }
+    def model_label(self, driver: str, model: str) -> str:
+        return model_label(driver, model)
 
+    def discover_tasks(self, root: Path) -> list[Path]:
+        return discover_tasks(root)
 
-def _write_manifest(
-    ctx: _RunContext,
-    cells: list[dict[str, Any]],
-    run_usage: dict[str, Any],
-    generated_at: str,
-) -> dict[str, Any]:
-    manifest = {
-        "manifest_version": 1,
-        "run_id": ctx.output_root.name,
-        "prototype": True,
-        "generated_at": generated_at,
-        "driver": ctx.spec.driver,
-        "backend_id": ctx.spec.backend_id,
-        "model": model_label(ctx.spec.driver, ctx.spec.model),
-        "model_digest": ctx.model_digest,
-        "use_cache": ctx.spec.use_cache,
-        "host": ctx.spec.host,
-        "arms": list(ctx.spec.arms),
-        "task_ids": sorted({cell["task"] for cell in cells}),
-        "max_cell_tokens": ctx.spec.max_cell_tokens,
-        "totals": _run_totals(cells, run_usage),
-    }
-    run_store.write_json(ctx.output_root / "manifest.json", manifest)
-    return manifest
+    def load_task(self, path: Path) -> Task:
+        return load_task(path)
 
+    def cell_dir(self, root: Path, task_id: str, arm: str, rep: int) -> Path:
+        return cell_dir(root, task_id, arm, rep)
 
-def _write_summary(ctx: _RunContext, cells: list[dict[str, Any]]) -> RunSummary:
-    generated_at = datetime.now(UTC).isoformat()
-    run_usage = aggregate_run_usage([cell.get("usage") or {} for cell in cells])
-    typed_cells = tuple(CellSummary.from_mapping(cell) for cell in cells)
-    summary = RunSummary(
-        run_id=ctx.output_root.name,
-        prototype=True,
-        driver=ctx.spec.driver,
-        backend_id=ctx.spec.backend_id,
-        model=model_label(ctx.spec.driver, ctx.spec.model),
-        model_digest=ctx.model_digest,
-        use_cache=ctx.spec.use_cache,
-        generated_at=generated_at,
-        max_cell_tokens=ctx.spec.max_cell_tokens,
-        usage=run_usage,
-        cells=typed_cells,
-        passed=sum(1 for cell in typed_cells if cell.oracle_passed),
-        total=len(typed_cells),
-    )
-    run_store.write_json(ctx.output_root / "summary.json", summary.to_dict())
-    _write_manifest(ctx, cells, run_usage, generated_at)
-    return summary
+    def append_transcript(self, cell: Path, record: dict[str, Any]) -> None:
+        append_transcript(cell, record)
+
+    def execute_cell(self, request: CellRequest) -> dict[str, Any]:
+        return run_cell(request)
+
+    def run_trial(self, path: Path, entry: Task, paradigm: str, rep: int) -> dict[str, Any]:
+        selection = CellSelection(task_path=path, task=entry, arm=paradigm, repetition=rep)
+        return run_one_cell(selection, self.ctx, self)
 
 
 def run_experiment(task_root: Path, spec: RunSpec, output_root: Path) -> RunSummary:
     ctx = _RunContext(spec=spec, output_root=output_root, model_digest=_resolve_run_digest(spec))
-    cells: list[dict[str, Any]] = []
-    for task_path in discover_tasks(task_root):
-        task = load_task(task_path)
-        if spec.task_ids and task.id not in spec.task_ids:
-            continue
-        cells.extend(
-            _run_one_cell(task_path, task, arm, rep, ctx)
-            for arm in spec.arms
-            for rep in range(1, spec.repetitions + 1)
-        )
-    return _write_summary(ctx, cells)
+    return execute_run(task_root, ctx, _DefaultRunOperations(ctx))

@@ -53,3 +53,23 @@ def test_completion_cache_rejects_unsuccessful_replies(tmp_path: Path, payload: 
     assert cache.get("invalid") is None
     assert cache.put("invalid", payload) is False
     assert CompletionCache(cache_dir).get("invalid") is None
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(cancelled=st.booleans())
+def test_cache_handle_closes_on_write_error(
+    monkeypatch: object, tmp_path: Path, cancelled: bool
+) -> None:
+    from unittest.mock import MagicMock
+
+    import pytest
+
+    error = KeyboardInterrupt if cancelled else RuntimeError
+    handle = MagicMock()
+    handle.__enter__.return_value.set.side_effect = error("cache write failed")
+    cache = CompletionCache(tmp_path)
+    monkeypatch.setattr(cache, "_open", lambda: handle)
+    payload = {"choices": [{"message": {"role": "assistant", "content": "ok"}}]}
+    with pytest.raises(error, match="cache write failed"):
+        cache.put("key", payload)
+    handle.__exit__.assert_called_once()
