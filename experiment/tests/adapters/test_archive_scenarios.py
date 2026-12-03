@@ -92,6 +92,7 @@ def one_trial_harvest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     from experiment.services import workflow
 
     monkeypatch.setattr(workflow, "find_repo_root", lambda: tmp_path)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     harvest = tmp_path / "harvest"
     cell = harvest / "experiment-A-analysis-de9im-001-rep1"
     cell.mkdir(parents=True)
@@ -773,6 +774,8 @@ def invoke_trial_task():
 
 @then("the trial command requests its required task identifier")
 def trial_task_requires_identifier(trial_task_result) -> None:
-    output = trial_task_result.stdout + trial_task_result.stderr
+    from rich.text import Text
+
+    output = Text.from_ansi(trial_task_result.stdout + trial_task_result.stderr).plain
     assert trial_task_result.exit_code != 0
     assert "run trial" in output and "--task-id" in output
