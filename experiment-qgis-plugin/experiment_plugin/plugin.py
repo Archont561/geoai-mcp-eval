@@ -157,7 +157,7 @@ def _activate_session(
         session.set_hook_status(connected, failures, processing_connected="processing" in connected)
         return _start_message(session, connected, failures)
     except BaseException as error:
-        _retire_failed_session(session, resources, error, "starting")
+        _SessionLifecycle(session, resources).retire_failed(error, "starting")
         raise
 
 
@@ -228,41 +228,66 @@ def log_manual_action(_ctx: PluginContext, action_group: str, tool: str = "") ->
     return f"manual action group recorded ({count} manual groups so far)"
 
 
-def _retire_session(
-    session: baseline.HumanBaselineSession, resources: _SessionResources | None
-) -> None:
-    _LAST[_K_SESSION] = session
-    _ACTIVE[_K_SESSION] = None
-    _state.RUNTIME[_K_RESOURCES] = None
-    if resources is not None:
-        resources.close()
+class _SessionLifecycle:
+    """Coordinate retirement and failure recovery for one session."""
 
+    def __init__(
+        self, session: baseline.HumanBaselineSession, resources: _SessionResources | None
+    ) -> None:
+        self.session = session
+        self.resources = resources
 
-def _retire_failed_session(
-    session: baseline.HumanBaselineSession,
-    resources: _SessionResources | None,
-    error: BaseException,
-    operation: str,
-) -> None:
-    session.status = "incomplete"
-    try:
-        _retire_session(session, resources)
-    except BaseException as cleanup_error:
-        raise BaseExceptionGroup(
-            f"{operation} and cleanup failed", [error, cleanup_error]
-        ) from None
+    def retire(self) -> None:
+        session, resources = self.session, self.resources
+        _LAST[_K_SESSION] = session
+        _ACTIVE[_K_SESSION] = None
+        _state.RUNTIME[_K_RESOURCES] = None
+        if resources is not None:
+            resources.close()
 
+    def retire_failed(self, error: BaseException, operation: str) -> None:
+        session = self.session
+        session.status = "incomplete"
+        try:
+            self.retire()
+        except BaseException as cleanup_error:
+            raise BaseExceptionGroup(
+                f"{operation} and cleanup failed", [error, cleanup_error]
+            ) from None
 
-def _pause_or_retire(
-    session: baseline.HumanBaselineSession, resources: _SessionResources | None, operation: str
-) -> None:
-    if resources is None:
-        return
-    try:
-        resources.hooks.pause()
-    except BaseException as error:
-        _retire_failed_session(session, resources, error, operation)
-        raise
+    def pause_or_retire(self, operation: str) -> None:
+        resources = self.resources
+        if resources is None:
+            return
+        try:
+            resources.hooks.pause()
+        except BaseException as error:
+            self.retire_failed(error, operation)
+            raise
+
+    def finish_or_recover(self, *, manual_review_complete: bool) -> Path:
+        session, resources = self.session, self.resources
+        events_path = session.tracker.events_path
+        log_size = _file_size_or_none(events_path)
+        try:
+            return session.finish(manual_review_complete=manual_review_complete)
+        except BaseException as error:
+            current_size = _file_size_or_none(events_path)
+            can_resume = (
+                log_size is not None
+                and current_size == log_size
+                and not isinstance(error, BaseExceptionGroup)
+            )
+            if can_resume and resources is not None:
+                try:
+                    resources.hooks.resume()
+                except BaseException as resume_error:
+                    combined = BaseExceptionGroup("ending and resume failed", [error, resume_error])
+                    self.retire_failed(combined, "ending")
+                    raise combined from None
+            elif not can_resume:
+                self.retire_failed(error, "ending")
+            raise
 
 
 @app.action(id="abandon_session", title="Abandon human-baseline session")
@@ -272,13 +297,14 @@ def abandon_session(_ctx: PluginContext) -> str:
     if session is None:
         return "no active session"
     resources: _SessionResources | None = _state.RUNTIME[_K_RESOURCES]
-    _pause_or_retire(session, resources, "abandonment")
+    lifecycle = _SessionLifecycle(session, resources)
+    lifecycle.pause_or_retire("abandonment")
     try:
         marker = baseline.abandon_session(session)
     except BaseException as error:
-        _retire_failed_session(session, resources, error, "abandonment")
+        lifecycle.retire_failed(error, "abandonment")
         raise
-    _retire_session(session, resources)
+    lifecycle.retire()
     return (
         f"session abandoned for {session.task_id} — no record written; evidence marked at {marker}"
     )
@@ -308,35 +334,6 @@ def _file_size_or_none(path: Path) -> int | None:
         return None
 
 
-def _finish_or_recover(
-    session: baseline.HumanBaselineSession,
-    resources: _SessionResources | None,
-    *,
-    manual_review_complete: bool,
-) -> Path:
-    events_path = session.tracker.events_path
-    log_size = _file_size_or_none(events_path)
-    try:
-        return session.finish(manual_review_complete=manual_review_complete)
-    except BaseException as error:
-        current_size = _file_size_or_none(events_path)
-        can_resume = (
-            log_size is not None
-            and current_size == log_size
-            and not isinstance(error, BaseExceptionGroup)
-        )
-        if can_resume and resources is not None:
-            try:
-                resources.hooks.resume()
-            except BaseException as resume_error:
-                combined = BaseExceptionGroup("ending and resume failed", [error, resume_error])
-                _retire_failed_session(session, resources, combined, "ending")
-                raise combined from None
-        elif not can_resume:
-            _retire_failed_session(session, resources, error, "ending")
-        raise
-
-
 @app.action(id="end_session", title="End human-baseline session")
 def end_session(_ctx: PluginContext, manual_review_complete: bool = False) -> str:
     """Stop the timer, hash outputs, write human-reference-record.json."""
@@ -344,11 +341,10 @@ def end_session(_ctx: PluginContext, manual_review_complete: bool = False) -> st
     if session is None:
         return "no active session"
     resources: _SessionResources | None = _state.RUNTIME[_K_RESOURCES]
-    _pause_or_retire(session, resources, "ending")
-    record_path = _finish_or_recover(
-        session, resources, manual_review_complete=manual_review_complete
-    )
-    _retire_session(session, resources)
+    lifecycle = _SessionLifecycle(session, resources)
+    lifecycle.pause_or_retire("ending")
+    record_path = lifecycle.finish_or_recover(manual_review_complete=manual_review_complete)
+    lifecycle.retire()
     return "\n".join(
         [
             f"session ended for {session.task_id}",

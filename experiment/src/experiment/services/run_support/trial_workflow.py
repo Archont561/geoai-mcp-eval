@@ -73,96 +73,108 @@ class CellOutcome(BaseModel):
     wall_s: float
 
 
-def _execute_driver(req: CellRequest, ops: TrialOperations) -> CellOutcome:
-    started = ops.time()
-    driver = ops.driver(req)
-    if driver is None:
-        error = f"unknown driver/arm {req.driver}/{req.arm}"
-        ops.append_transcript(req.cell, {"role": "harness", "content": f"trial error: {error}"})
-        return CellOutcome(
-            status="error", error=error, abort_reason=None, wall_s=round(ops.time() - started, 2)
+class _TrialExecution:
+    """Bind trial operations to the active request for one execution."""
+
+    def __init__(self, req: CellRequest, ops: TrialOperations) -> None:
+        self.accumulator = req.usage or UsageAccumulator(max_cell_tokens=req.max_cell_tokens)
+        self.req = req.model_copy(
+            update={"usage": self.accumulator, "cache_stats": req.cache_stats or CacheStats()}
         )
-    try:
-        driver(req)
-        return CellOutcome(
-            status="ok", error=None, abort_reason=None, wall_s=round(ops.time() - started, 2)
+        self.ops = ops
+
+    def _execute_driver(self) -> CellOutcome:
+        req, ops = self.req, self.ops
+        started = ops.time()
+        driver = ops.driver(req)
+        if driver is None:
+            error = f"unknown driver/arm {req.driver}/{req.arm}"
+            return self._driver_error(error, started)
+        try:
+            driver(req)
+            return CellOutcome(
+                status="ok", error=None, abort_reason=None, wall_s=round(ops.time() - started, 2)
+            )
+        except TokenCapExceededError as exc:
+            return CellOutcome(
+                status="aborted",
+                error=str(exc),
+                abort_reason=exc.reason,
+                wall_s=round(ops.time() - started, 2),
+            )
+        except Exception as exc:
+            _logger.debug("Trial driver failed", exc_info=True)
+            return self._driver_error(str(exc), started)
+
+    def _driver_error(self, error: str, started: float) -> CellOutcome:
+        self.ops.append_transcript(
+            self.req.cell, {"role": "harness", "content": f"trial error: {error}"}
         )
-    except TokenCapExceededError as exc:
         return CellOutcome(
-            status="aborted",
-            error=str(exc),
-            abort_reason=exc.reason,
-            wall_s=round(ops.time() - started, 2),
-        )
-    except Exception as exc:
-        _logger.debug("Trial driver failed", exc_info=True)
-        ops.append_transcript(req.cell, {"role": "harness", "content": f"trial error: {exc}"})
-        return CellOutcome(
-            status="error", error=str(exc), abort_reason=None, wall_s=round(ops.time() - started, 2)
+            status="error",
+            error=error,
+            abort_reason=None,
+            wall_s=round(self.ops.time() - started, 2),
         )
 
+    def _metadata(
+        self, outcome: CellOutcome, score: dict[str, Any], usage: dict[str, Any]
+    ) -> dict[str, Any]:
+        req, ops = self.req, self.ops
+        cache = req.cache_stats or CacheStats()
+        return {
+            "run_id": req.run_id,
+            "task": req.task.id,
+            "arm": req.arm,
+            "repetition": req.repetition,
+            "driver": req.driver,
+            "model": ops.model_label(req.driver, req.model),
+            "model_digest": req.model_digest,
+            "cache_hit": cache.all_hit,
+            "cache_hits": cache.hits,
+            "cache_misses": cache.misses,
+            "status": outcome.status,
+            "error": outcome.error,
+            "abort_reason": outcome.abort_reason,
+            "wall_s": outcome.wall_s,
+            "oracle_passed": score["passed"],
+            "usage": usage,
+            "prototype": True,
+        }
 
-def _metadata(
-    req: CellRequest,
-    outcome: CellOutcome,
-    score: dict[str, Any],
-    usage: dict[str, Any],
-    ops: TrialOperations,
-) -> dict[str, Any]:
-    cache = req.cache_stats or CacheStats()
-    return {
-        "run_id": req.run_id,
-        "task": req.task.id,
-        "arm": req.arm,
-        "repetition": req.repetition,
-        "driver": req.driver,
-        "model": ops.model_label(req.driver, req.model),
-        "model_digest": req.model_digest,
-        "cache_hit": cache.all_hit,
-        "cache_hits": cache.hits,
-        "cache_misses": cache.misses,
-        "status": outcome.status,
-        "error": outcome.error,
-        "abort_reason": outcome.abort_reason,
-        "wall_s": outcome.wall_s,
-        "oracle_passed": score["passed"],
-        "usage": usage,
-        "prototype": True,
-    }
+    def _trial_key(self) -> TrialKey:
+        req, ops = self.req, self.ops
+        paradigm = arm_to_paradigm(req.arm)
+        enforcement: EnforcementLevel = (
+            ops.enforcement(req.enforce) if paradigm == "typed_mcp" else "none"
+        )
+        return TrialKey(
+            task_id=req.task.id,
+            paradigm=paradigm,
+            enforcement_level=enforcement,
+            repetition=req.repetition,
+        )
 
-
-def _trial_key(req: CellRequest, ops: TrialOperations) -> TrialKey:
-    paradigm = arm_to_paradigm(req.arm)
-    enforcement: EnforcementLevel = (
-        ops.enforcement(req.enforce) if paradigm == "typed_mcp" else "none"
-    )
-    return TrialKey(
-        task_id=req.task.id,
-        paradigm=paradigm,
-        enforcement_level=enforcement,
-        repetition=req.repetition,
-    )
+    def run(self) -> dict[str, Any]:
+        active, ops, accumulator = self.req, self.ops, self.accumulator
+        outcome = self._execute_driver()
+        usage = accumulator.to_summary()
+        ops.append_transcript(
+            active.cell, {"role": "harness", "event": "usage_summary", "usage": usage}
+        )
+        score = ops.score(active.task_path, active.cell)
+        meta = self._metadata(outcome, score, usage)
+        measurement = ops.measure(
+            active.task_path,
+            active.cell,
+            self._trial_key(),
+            TrialEconomics(outcome.wall_s, accumulator.to_token_usage()),
+        )
+        serialized = measurement.model_dump(mode="json")
+        ops.write(active.cell / "score.json", {**score, "meta": meta, "measurement": serialized})
+        return {**meta, "checks": score["checks"], "measurement": serialized}
 
 
 def run_trial(req: CellRequest, ops: TrialOperations) -> dict[str, Any]:
     """Run one trial with explicit clock, runner, storage and oracle dependencies."""
-    accumulator = req.usage or UsageAccumulator(max_cell_tokens=req.max_cell_tokens)
-    active = req.model_copy(
-        update={"usage": accumulator, "cache_stats": req.cache_stats or CacheStats()}
-    )
-    outcome = _execute_driver(active, ops)
-    usage = accumulator.to_summary()
-    ops.append_transcript(
-        active.cell, {"role": "harness", "event": "usage_summary", "usage": usage}
-    )
-    score = ops.score(active.task_path, active.cell)
-    meta = _metadata(active, outcome, score, usage, ops)
-    measurement = ops.measure(
-        active.task_path,
-        active.cell,
-        _trial_key(active, ops),
-        TrialEconomics(outcome.wall_s, accumulator.to_token_usage()),
-    )
-    serialized = measurement.model_dump(mode="json")
-    ops.write(active.cell / "score.json", {**score, "meta": meta, "measurement": serialized})
-    return {**meta, "checks": score["checks"], "measurement": serialized}
+    return _TrialExecution(req, ops).run()

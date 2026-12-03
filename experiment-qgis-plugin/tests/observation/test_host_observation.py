@@ -42,3 +42,29 @@ def test_observers_follow_pause_resume_and_close_boundaries(actions: list[str]) 
     assert not signal.slots
     with pytest.raises(RuntimeError, match="closed"):
         hooks.connect(owner, "signal", lambda: None)
+
+
+@given(scales=st.lists(st.floats(min_value=1, max_value=1000, allow_nan=False), max_size=15))
+def test_wiring_keeps_session_callbacks_and_hook_lifetimes_independent(scales: list[float]) -> None:
+    first_events: list[float] = []
+    second_events: list[float] = []
+    first = SimpleNamespace(
+        tracker=SimpleNamespace(event_count=0),
+        log=lambda _event, **fields: first_events.append(fields["scale"]),
+    )
+    second = SimpleNamespace(
+        tracker=SimpleNamespace(event_count=0),
+        log=lambda _event, **fields: second_events.append(fields["scale"]),
+    )
+    canvas = SimpleNamespace(extentsChanged=FakeSignal(), scaleChanged=FakeSignal())
+    first_hooks, second_hooks = host_observation.HostHooks(), host_observation.HostHooks()
+    host_observation._HostWiring(first, first_hooks)._wire_canvas_hooks(canvas)
+    host_observation._HostWiring(second, second_hooks)._wire_canvas_hooks(canvas)
+    for scale in scales:
+        canvas.scaleChanged.fire(scale)
+    first_hooks.close()
+    canvas.scaleChanged.fire(123.0)
+    assert first_events == scales
+    assert second_events == [*scales, 123.0]
+    second_hooks.close()
+    assert not canvas.scaleChanged.slots

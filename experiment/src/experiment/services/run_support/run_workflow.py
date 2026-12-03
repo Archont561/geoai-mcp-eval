@@ -141,60 +141,65 @@ def _run_totals(cells: list[dict[str, Any]], run_usage: dict[str, Any]) -> dict[
     }
 
 
-def _write_manifest(
-    ctx: RunContext,
-    cells: list[dict[str, Any]],
-    run_usage: dict[str, Any],
-    generated_at: str,
-    operations: RunOperations,
-) -> dict[str, Any]:
-    manifest = {
-        "manifest_version": 1,
-        "run_id": ctx.output_root.name,
-        "prototype": True,
-        "generated_at": generated_at,
-        "driver": ctx.spec.driver,
-        "backend_id": ctx.spec.backend_id,
-        "model": operations.model_label(ctx.spec.driver, ctx.spec.model),
-        "model_digest": ctx.model_digest,
-        "use_cache": ctx.spec.use_cache,
-        "host": ctx.spec.host,
-        "arms": list(ctx.spec.arms),
-        "task_ids": sorted({cell["task"] for cell in cells}),
-        "max_cell_tokens": ctx.spec.max_cell_tokens,
-        "totals": _run_totals(cells, run_usage),
-    }
-    operations.write(ctx.output_root / "manifest.json", manifest)
-    return manifest
+class _RunExecution:
+    """Bind run context and operations for summary and manifest writing."""
 
+    def __init__(self, context: RunContext, operations: RunOperations) -> None:
+        self.context = context
+        self.operations = operations
 
-def _write_summary(
-    ctx: RunContext, cells: list[dict[str, Any]], operations: RunOperations
-) -> RunSummary:
-    generated_at = operations.now().isoformat()
-    run_usage = aggregate_run_usage([cell.get("usage") or {} for cell in cells])
-    typed_cells = tuple(CellSummary.from_mapping(cell) for cell in cells)
-    summary = RunSummary(
-        run_id=ctx.output_root.name,
-        prototype=True,
-        driver=ctx.spec.driver,
-        backend_id=ctx.spec.backend_id,
-        model=operations.model_label(ctx.spec.driver, ctx.spec.model),
-        model_digest=ctx.model_digest,
-        use_cache=ctx.spec.use_cache,
-        generated_at=generated_at,
-        max_cell_tokens=ctx.spec.max_cell_tokens,
-        usage=run_usage,
-        cells=typed_cells,
-        passed=sum(1 for cell in typed_cells if cell.oracle_passed),
-        total=len(typed_cells),
-    )
-    operations.write(ctx.output_root / "summary.json", summary.to_dict())
-    _write_manifest(ctx, cells, run_usage, generated_at, operations)
-    return summary
+    def _write_manifest(
+        self, cells: list[dict[str, Any]], run_usage: dict[str, Any], generated_at: str
+    ) -> dict[str, Any]:
+        ctx, operations = self.context, self.operations
+        manifest = {
+            "manifest_version": 1,
+            "run_id": ctx.output_root.name,
+            "prototype": True,
+            "generated_at": generated_at,
+            "driver": ctx.spec.driver,
+            "backend_id": ctx.spec.backend_id,
+            "model": operations.model_label(ctx.spec.driver, ctx.spec.model),
+            "model_digest": ctx.model_digest,
+            "use_cache": ctx.spec.use_cache,
+            "host": ctx.spec.host,
+            "arms": list(ctx.spec.arms),
+            "task_ids": sorted({cell["task"] for cell in cells}),
+            "max_cell_tokens": ctx.spec.max_cell_tokens,
+            "totals": _run_totals(cells, run_usage),
+        }
+        operations.write(ctx.output_root / "manifest.json", manifest)
+        return manifest
+
+    def _write_summary(self, cells: list[dict[str, Any]]) -> RunSummary:
+        ctx, operations = self.context, self.operations
+        generated_at = operations.now().isoformat()
+        run_usage = aggregate_run_usage([cell.get("usage") or {} for cell in cells])
+        typed_cells = tuple(CellSummary.from_mapping(cell) for cell in cells)
+        summary = RunSummary(
+            run_id=ctx.output_root.name,
+            prototype=True,
+            driver=ctx.spec.driver,
+            backend_id=ctx.spec.backend_id,
+            model=operations.model_label(ctx.spec.driver, ctx.spec.model),
+            model_digest=ctx.model_digest,
+            use_cache=ctx.spec.use_cache,
+            generated_at=generated_at,
+            max_cell_tokens=ctx.spec.max_cell_tokens,
+            usage=run_usage,
+            cells=typed_cells,
+            passed=sum(1 for cell in typed_cells if cell.oracle_passed),
+            total=len(typed_cells),
+        )
+        operations.write(ctx.output_root / "summary.json", summary.to_dict())
+        self._write_manifest(cells, run_usage, generated_at)
+        return summary
+
+    def execute(self, root: Path) -> RunSummary:
+        cells = execute_trials(root, self.context.spec, self.operations)
+        return self._write_summary(cells)
 
 
 def execute_run(root: Path, ctx: RunContext, operations: RunOperations) -> RunSummary:
     """Execute trials and persist the run summary and manifest."""
-    cells = execute_trials(root, ctx.spec, operations)
-    return _write_summary(ctx, cells, operations)
+    return _RunExecution(ctx, operations).execute(root)

@@ -66,3 +66,21 @@ def test_pandera_schemas_reject_invalid_values(
         bad_asserts.loc[0, "tier"] = tier
         with pytest.raises(pandera.errors.SchemaError):
             AssertionTableSchema.validate(bad_asserts)
+
+
+@settings(
+    max_examples=10, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
+@given(run_id=st.text(alphabet="abcdef0123456789", min_size=1, max_size=20))
+def test_measurement_row_context_keeps_its_run_identity(
+    packed_pilot_zip: Path, run_id: str
+) -> None:
+    from experiment.analysis.dataset import _MeasurementRows
+
+    with RunDataset.from_zip(packed_pilot_zip) as dataset:
+        measurement = next(iter(dataset.run.measurements.values()))
+        context = _MeasurementRows(run_id, measurement)
+        assert context.key_fields()["run_id"] == run_id
+        assert context.measurement_row(None)["run_id"] == run_id
+        assert context.key_fields()["trial_id"] == measurement.trial_id
+        assert dataset.run.run_id != ""
