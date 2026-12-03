@@ -10,7 +10,7 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from experiment_plugin import plugin, session
+from experiment_plugin import host_observation, panel, plugin, session
 from experiment_plugin.session_support._session_ports import ObservationSubscription
 
 
@@ -26,17 +26,17 @@ def test_task_dir_prefers_explicit_path_then_environment(explicit: str, configur
         assert plugin._task_dir("") == configured
 
 
-@example(count=plugin.MAX_EVENTS - 1, source="host:project")
-@example(count=plugin.MAX_EVENTS, source="host:project")
+@example(count=host_observation.MAX_EVENTS - 1, source="host:project")
+@example(count=host_observation.MAX_EVENTS, source="host:project")
 @given(
-    count=st.integers(min_value=0, max_value=plugin.MAX_EVENTS * 2),
+    count=st.integers(min_value=0, max_value=host_observation.MAX_EVENTS * 2),
     source=st.text(min_size=1, max_size=30),
 )
 def test_log_capped_respects_observation_limit(count: int, source: str) -> None:
     mock_session = MagicMock()
     mock_session.tracker.event_count = count
-    plugin._log_capped(mock_session, "evt", source, key="value")
-    if count < plugin.MAX_EVENTS:
+    host_observation._log_capped(mock_session, "evt", source, key="value")
+    if count < host_observation.MAX_EVENTS:
         mock_session.log.assert_called_once_with("evt", source=source, key="value")
     else:
         mock_session.log.assert_not_called()
@@ -64,7 +64,7 @@ def test_session_log_tracks_observation_sources_not_study_tools(sources: list[st
 
 @given(seconds=st.integers(min_value=-1000, max_value=200_000))
 def test_format_elapsed_pads_and_clamps(seconds: int) -> None:
-    formatted = plugin._format_elapsed(seconds)
+    formatted = panel.format_elapsed(seconds)
     parts = formatted.split(":")
     assert len(parts) == 3
     hours, minutes, secs = (int(p) for p in parts)

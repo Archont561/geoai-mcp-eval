@@ -9,7 +9,7 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from experiment.oracle import _evaluate_assertion
+from experiment.oracle._evaluators import _evaluate_assertion
 
 UTF8 = "utf-8"
 FEATURES_KEY = "features"

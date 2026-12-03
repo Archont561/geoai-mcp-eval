@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from tasknest import tool
 
@@ -18,6 +19,8 @@ PRODUCTION_ROOTS = [
     "experiment-qgis-plugin/experiment_plugin",
     "tools",
 ]
+
+TEST_ROOTS = ["experiment/tests", "experiment-qgis-plugin/tests"]
 
 
 def _parse_diagnostics(stdout: str) -> list[dict[str, object]]:
@@ -37,19 +40,17 @@ def _format_diagnostic(item: dict[str, object]) -> str:
     )
 
 
-@tool(description="Fail on any rude Clean Code (CC, C901) violation in production Python code.")
-def clean_code() -> None:
-    """Enforce zero Clean Code (CC, C901) diagnostics across production Python roots."""
+def _rude_diagnostics(paths: list[str], selection: str) -> list[dict[str, object]]:
     cmd = [
         sys.executable,
         "-m",
         "rude",
         "check",
-        *PRODUCTION_ROOTS,
+        *paths,
         "--config",
         "rude.toml",
         "--select",
-        "CC,C901",
+        selection,
         "--format",
         "json",
     ]
@@ -57,6 +58,18 @@ def clean_code() -> None:
     if result.stderr:
         sys.stderr.write(result.stderr)
     diagnostics = _parse_diagnostics(result.stdout)
+    if result.returncode != 0 and not diagnostics:
+        raise SystemExit(result.returncode)
+    return diagnostics
+
+
+@tool(description="Fail on any rude Clean Code (CC, C901) violation in production Python code.")
+def clean_code() -> None:
+    """Enforce Clean Code rules and package facade rules, including test packages."""
+    diagnostics = _rude_diagnostics(PRODUCTION_ROOTS, "CC,C901")
+    initializers = [str(path) for root in TEST_ROOTS for path in Path(root).rglob("__init__.py")]
+    if initializers:
+        diagnostics.extend(_rude_diagnostics(initializers, "CC002,CC003,CC005"))
     if diagnostics:
         for item in diagnostics:
             print(_format_diagnostic(item), file=sys.stderr)
@@ -65,6 +78,4 @@ def clean_code() -> None:
             file=sys.stderr,
         )
         raise SystemExit(1)
-    if result.returncode != 0:
-        raise SystemExit(result.returncode)
     print("Clean Code check passed (0 CC/C901 violations).")
