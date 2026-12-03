@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from hypothesis import HealthCheck, example, given, settings
@@ -72,3 +72,102 @@ def test_format_elapsed_pads_and_clamps(seconds: int) -> None:
     assert 0 <= minutes < 60 and 0 <= secs < 60
     clamped = max(0, seconds)
     assert hours * 3600 + minutes * 60 + secs == clamped
+
+
+@given(fail_child=st.booleans())
+def test_partial_resource_initialization_closes_injected_hooks(fail_child: bool) -> None:
+    hooks = MagicMock()
+    ctx = MagicMock()
+    child = ctx.scope.child.return_value
+    if fail_child:
+        ctx.scope.child.side_effect = RuntimeError("scope failure")
+    else:
+        child.on_close.side_effect = RuntimeError("scope failure")
+    with pytest.raises(RuntimeError, match="scope failure"):
+        plugin._SessionResources(MagicMock(), ctx, hooks)
+    assert hooks.close.called
+    if not fail_child:
+        child.close.assert_called_once()
+
+
+@given(fail_subscribe=st.booleans())
+def test_injected_subscription_is_retired_after_setup_failure(fail_subscribe: bool) -> None:
+    hooks = MagicMock()
+    sess = MagicMock()
+    ctx = MagicMock()
+    scope = ctx.scope.child.return_value
+    scope.on_close.side_effect = lambda callback: setattr(scope, "callback", callback)
+    scope.close.side_effect = lambda: scope.callback()
+
+    def subscribe(active: object, subscription: object) -> tuple[list[str], list[str]]:
+        assert active is sess and subscription is hooks
+        if fail_subscribe:
+            raise RuntimeError("subscription failed")
+        return ["processing"], []
+
+    if fail_subscribe:
+        with pytest.raises(RuntimeError, match="subscription failed"):
+            plugin._activate_session(sess, ctx, hooks=hooks, subscribe=subscribe)
+        hooks.close.assert_called_once()
+        assert plugin._ACTIVE[plugin._K_SESSION] is None
+    else:
+        with patch.object(plugin, "_start_message", return_value="started"):
+            plugin._activate_session(sess, ctx, hooks=hooks, subscribe=subscribe)
+        sess.set_hook_status.assert_called_once_with(["processing"], [], processing_connected=True)
+        plugin._retire_session(sess, plugin._state.RUNTIME[plugin._K_RESOURCES])
+        hooks.close.assert_called_once()
+
+
+@given(fail_pause=st.booleans())
+def test_scope_cleanup_disconnects_hooks_even_if_pause_fails(fail_pause: bool) -> None:
+    hooks = MagicMock()
+    if fail_pause:
+        hooks.pause.side_effect = RuntimeError("pause failed")
+    resources = plugin._SessionResources(MagicMock(), None, hooks)
+    if fail_pause:
+        with pytest.raises(RuntimeError, match="pause failed"):
+            resources.close()
+    else:
+        resources.close()
+    hooks.close.assert_called_once()
+
+
+@given(operation=st.sampled_from(["ending", "abandonment"]))
+def test_failed_pause_retires_session_and_closes_resources(operation: str) -> None:
+    hooks = MagicMock()
+    hooks.pause.side_effect = RuntimeError("pause failed")
+    sess = MagicMock()
+    resources = plugin._SessionResources(sess, None, hooks)
+    plugin._ACTIVE[plugin._K_SESSION] = sess
+    plugin._state.RUNTIME[plugin._K_RESOURCES] = resources
+    with pytest.raises(BaseExceptionGroup):
+        plugin._pause_or_retire(sess, resources, operation)
+    assert plugin._ACTIVE[plugin._K_SESSION] is None
+    hooks.close.assert_called_once()
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(fail_resume=st.booleans())
+def test_resume_failure_after_write_error_retires_session(
+    tmp_path: Path, fail_resume: bool
+) -> None:
+    sess = MagicMock()
+    sess.tracker.events_path = tmp_path / "events.jsonl"
+    sess.tracker.events_path.write_text("initial\n", encoding="utf-8")
+    sess.finish.side_effect = OSError("write failed")
+    hooks = MagicMock()
+    if fail_resume:
+        hooks.resume.side_effect = RuntimeError("resume failed")
+    resources = plugin._SessionResources(sess, None, hooks)
+    plugin._ACTIVE[plugin._K_SESSION] = sess
+    plugin._state.RUNTIME[plugin._K_RESOURCES] = resources
+    if fail_resume:
+        with pytest.raises(BaseExceptionGroup, match="ending and resume failed"):
+            plugin._finish_or_recover(sess, resources, manual_review_complete=False)
+        assert plugin._ACTIVE[plugin._K_SESSION] is None
+        hooks.close.assert_called_once()
+    else:
+        with pytest.raises(OSError, match="write failed"):
+            plugin._finish_or_recover(sess, resources, manual_review_complete=False)
+        assert plugin._ACTIVE[plugin._K_SESSION] is sess
+        plugin._retire_session(sess, resources)
