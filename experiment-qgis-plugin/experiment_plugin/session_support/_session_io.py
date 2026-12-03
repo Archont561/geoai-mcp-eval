@@ -9,12 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from experiment_plugin import _io
-from experiment_plugin._tasks import sha256_file
 from experiment_plugin.metrics import (
     METRICS_STATUS_NOT_STARTED,
     SessionStatus,
     study_metrics_skeleton,
 )
+from experiment_plugin.session_support._tasks import sha256_file
 
 RECORD_VERSION = 2
 TEMPLATE_KEYS = (

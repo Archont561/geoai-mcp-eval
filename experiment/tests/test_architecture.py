@@ -334,10 +334,10 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
     )
     _assert_plugin_contract_bites(
         tmp_path,
-        "_session_ports",
+        "session_support/_session_ports",
         "import qgis",
         plugin_core,
-        "experiment_plugin._session_ports is not allowed to import qgis",
+        "experiment_plugin.session_support is not allowed to import qgis",
     )
     _assert_plugin_contract_bites(
         tmp_path,
@@ -524,8 +524,8 @@ BDD_MODULE_COVERAGE = {
     "services/tasks.py": "pilot-suite.feature",
 }
 PLUGIN_BDD_MODULE_COVERAGE = {
-    "_review_cli.py": "post-session-review.feature",
-    "_state.py": "human-baseline.feature",
+    "review_support/_review_cli.py": "post-session-review.feature",
+    "session_support/_state.py": "human-baseline.feature",
     "plugin.py": "hello.feature",
     "review.py": "post-session-review.feature",
 }
@@ -540,6 +540,15 @@ def _uncovered_modules(
             continue
         relative = module.relative_to(source)
         mirror = tests / relative.parent / f"test_{relative.stem}.py"
+        if source.name == "experiment_plugin" and relative.parent == Path("."):
+            groups = {
+                "session": "session",
+                "host_observation": "host",
+                "panel": "ui",
+                "metrics": "study",
+            }
+            if relative.stem in groups:
+                mirror = tests / groups[relative.stem] / f"test_{relative.stem}.py"
         if mirror.is_file() and _has_hypothesis_property(mirror):
             continue
         feature = mapping.get(relative.as_posix())
@@ -865,11 +874,32 @@ def test_model_and_schema_agree_on_every_required_key() -> None:
     assert set(schema["properties"]["family"]["enum"]) == {f.value for f in TaskFamily}
 
 
+def test_plugin_public_imports_and_review_module_entrypoint() -> None:
+    """The package reorganization preserves supported imports and the module CLI."""
+    from experiment_plugin import plugin, review, session
+
+    assert plugin.app is not None
+    assert callable(review.review_session)
+    assert callable(session.start_session)
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(REPO_ROOT / "experiment-qgis-plugin")
+    result = subprocess.run(
+        [sys.executable, "-m", "experiment_plugin.review", "--help"],
+        cwd=REPO_ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert "session_dir" in result.stdout
+
+
 def test_plugin_state_and_reference_template_contracts() -> None:
     """Keep the plugin's state slots and published record template in sync."""
     import json
 
-    from experiment_plugin import _state, session
+    from experiment_plugin import session
+    from experiment_plugin.session_support import _state
 
     template_path = REPO_ROOT / "experiment" / "tasks" / "human-reference-record.template.json"
     template = json.loads(template_path.read_text(encoding="utf-8"))
@@ -1031,11 +1061,11 @@ def test_the_operation_registry_is_the_advertised_catalogue() -> None:
 
 
 def test_qgis_env_and_plugin_versions_parity(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``experiment.adapters.qgis_env`` and ``experiment_plugin._versions`` stay in sync."""
+    """Experiment and plugin version probes stay in sync."""
     import types
 
     from experiment.adapters import qgis_env
-    from experiment_plugin import _versions as plugin_versions
+    from experiment_plugin.session_support import _versions as plugin_versions
 
     for key in ("QGIS_VERSION", "GDAL_VERSION", "GEOS_VERSION", "PROJ_VERSION"):
         monkeypatch.delenv(key, raising=False)
@@ -1203,6 +1233,22 @@ def test_provider_ports_dispatch_to_specific_adapters(monkeypatch: pytest.Monkey
     for profile, probe_type, gateway_type in profiles:
         assert isinstance(backend_probe.create_backend_probe(profile), probe_type)
         assert isinstance(harness_io.create_chat_gateway(profile), gateway_type)
+
+
+def test_plugin_artifact_verification_rejects_missing_review_package(tmp_path: Path) -> None:
+    """Candidate builds must include the reorganized packages, not just the entry point."""
+    import zipfile
+
+    from tools.build_artifacts import _verify_plugin
+
+    archive = tmp_path / "plugin.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("experiment_plugin/__init__.py", "def classFactory(): pass")
+        bundle.writestr("experiment_plugin/plugin.py", "")
+        bundle.writestr("experiment_plugin/metadata.txt", "version=0.1.0\n")
+        bundle.writestr("experiment_plugin/_vendor/qgis_sdk/__init__.py", "")
+    with pytest.raises(ValueError, match="missing required plugin modules"):
+        _verify_plugin(archive, "0.1.0")
 
 
 def test_candidate_build_sets_up_pixi_once_with_both_environments() -> None:

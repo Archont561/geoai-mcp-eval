@@ -537,7 +537,7 @@ def terminal_rejects_invalid_review(cli_error: int) -> None:
 
 @when("the reviewer requests a terminal review of that location", target_fixture="missing_review")
 def review_missing_session(missing_session: Path, capsys) -> tuple[int, str]:
-    from experiment_plugin import _review_cli
+    from experiment_plugin.review_support import _review_cli
 
     args = [str(missing_session)]
     assert _review_cli.build_parser().parse_args(args).session_dir == str(missing_session)

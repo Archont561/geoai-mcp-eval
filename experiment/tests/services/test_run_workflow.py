@@ -3,8 +3,7 @@
 from pathlib import Path
 from typing import Any
 
-import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 
 from experiment.domain.task import Task
@@ -12,21 +11,16 @@ from experiment.services.run_workflow import execute_trials
 from experiment.services.runners.ports import RunSpec
 
 
-@pytest.fixture
-def run_spec_factory():
-    """Build an independent run specification for each generated example."""
-
-    def make(**overrides: Any) -> RunSpec:
-        values: dict[str, Any] = {
-            "arms": ("A",),
-            "task_ids": None,
-            "driver": "scripted",
-            "model": "m",
-            "host": "",
-        }
-        return RunSpec(**(values | overrides))
-
-    return make
+def make_run_spec(**overrides: Any) -> RunSpec:
+    """Build an independent specification with test defaults."""
+    values: dict[str, Any] = {
+        "arms": ("A",),
+        "task_ids": None,
+        "driver": "scripted",
+        "model": "m",
+        "host": "",
+    }
+    return RunSpec(**(values | overrides))
 
 
 class FakeOperations:
@@ -44,13 +38,17 @@ class FakeOperations:
         return {"task": task.id, "arm": arm, "repetition": repetition}
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
-@given(repetitions=st.integers(min_value=1, max_value=5))
-def test_trials_follow_selected_task_arm_repetition_order(
-    run_spec_factory, repetitions: int
-) -> None:
+@given(
+    spec=st.builds(
+        make_run_spec,
+        arms=st.just(("A", "B")),
+        task_ids=st.just(("second",)),
+        repetitions=st.integers(min_value=1, max_value=5),
+    )
+)
+def test_trials_follow_selected_task_arm_repetition_order(spec: RunSpec) -> None:
     operations = FakeOperations()
-    spec = run_spec_factory(arms=("A", "B"), task_ids=("second",), repetitions=repetitions)
+    repetitions = spec.repetitions
     results = execute_trials(Path("suite"), spec, operations)
     assert operations.calls == [
         ("second", arm, repetition)
@@ -60,15 +58,14 @@ def test_trials_follow_selected_task_arm_repetition_order(
     assert len(results) == 2 * repetitions
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(failure=st.text(alphabet="abcdef", min_size=1, max_size=12))
-def test_task_loading_errors_stop_the_run(run_spec_factory, failure: str) -> None:
+def test_task_loading_errors_stop_the_run(failure: str) -> None:
     class FailingOperations(FakeOperations):
         def load_task(self, path: Path) -> Task:
             raise RuntimeError(failure)
 
     operations = FailingOperations()
-    spec = run_spec_factory()
+    spec = make_run_spec()
     try:
         execute_trials(Path("suite"), spec, operations)
     except RuntimeError as exc:
@@ -78,11 +75,8 @@ def test_task_loading_errors_stop_the_run(run_spec_factory, failure: str) -> Non
     assert operations.calls == []
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(repetitions=st.integers(min_value=1, max_value=5))
-def test_empty_run_writes_summary_and_manifest_through_ports(
-    run_spec_factory, repetitions: int
-) -> None:
+def test_empty_run_writes_summary_and_manifest_through_ports(repetitions: int) -> None:
     from datetime import UTC, datetime
 
     from experiment.services.run_workflow import RunContext, execute_run
@@ -102,7 +96,7 @@ def test_empty_run_writes_summary_and_manifest_through_ports(
             self.files[path.name] = document
 
     operations = EmptyRun()
-    spec = run_spec_factory(task_ids=("missing",), repetitions=repetitions)
+    spec = make_run_spec(task_ids=("missing",), repetitions=repetitions)
     ctx = RunContext(spec=spec, output_root=Path("run"), model_digest=None)
     summary = execute_run(Path("suite"), ctx, operations)
     assert summary.total == 0
@@ -110,9 +104,8 @@ def test_empty_run_writes_summary_and_manifest_through_ports(
     assert operations.files["manifest.json"]["totals"]["cells"] == 0
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(rep=st.integers(min_value=1, max_value=5))
-def test_cell_setup_injects_transcript_and_execution(run_spec_factory, rep: int) -> None:
+def test_cell_setup_injects_transcript_and_execution(rep: int) -> None:
     from experiment.services.run_workflow import CellSelection, RunContext, run_one_cell
 
     class CellPorts:
@@ -133,7 +126,7 @@ def test_cell_setup_injects_transcript_and_execution(run_spec_factory, rep: int)
             return model
 
     ports = CellPorts()
-    spec = run_spec_factory()
+    spec = make_run_spec()
     ctx = RunContext(spec=spec, output_root=Path("run"), model_digest=None)
     task = Task.model_construct(id="task", required_traps=())
     selected = CellSelection(task_path=Path("task.yaml"), task=task, arm="A", repetition=rep)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from experiment_plugin import _review_merge
+from experiment_plugin.review_support import _review_merge
 
 
 @example(group="digitize", tool="pencil")

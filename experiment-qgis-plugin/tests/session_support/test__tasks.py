@@ -1,4 +1,4 @@
-"""Unit tests for ``experiment_plugin._tasks``."""
+"""Unit tests for ``experiment_plugin.session_support._tasks``."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from experiment_plugin import _tasks
+from experiment_plugin.session_support import _tasks
 
 
 @settings(max_examples=30, suppress_health_check=[HealthCheck.function_scoped_fixture])

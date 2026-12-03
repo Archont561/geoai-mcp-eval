@@ -7,7 +7,7 @@ from pathlib import Path
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from experiment_plugin import _processing_log
+from experiment_plugin.review_support import _processing_log
 
 
 @example(algorithms=[])

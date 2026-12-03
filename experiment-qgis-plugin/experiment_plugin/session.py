@@ -21,18 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from experiment_plugin import __version__, _io, _session_io, _tasks, _versions
-from experiment_plugin._session_io import RECORD_VERSION, TEMPLATE_KEYS, template_skeleton
-from experiment_plugin._session_ports import EventTracker, SessionPorts
-from experiment_plugin._tasks import (
-    BehaviorTracker,
-    baseline_dir_for,
-    find_task_yaml,
-    resolve_task_dir,
-    sha256_file,
-    task_fixture,
-    utc_now,
-)
+from experiment_plugin import __version__, _io
 from experiment_plugin.metrics import (
     ManualActionGroup,
     MetricsStatus,
@@ -42,6 +31,22 @@ from experiment_plugin.metrics import (
     TrajectoryOrigin,
     normalize_timestamp,
     sanitize_parameters,
+)
+from experiment_plugin.session_support import _session_io, _tasks, _versions
+from experiment_plugin.session_support._session_io import (
+    RECORD_VERSION,
+    TEMPLATE_KEYS,
+    template_skeleton,
+)
+from experiment_plugin.session_support._session_ports import EventTracker, SessionPorts
+from experiment_plugin.session_support._tasks import (
+    BehaviorTracker,
+    baseline_dir_for,
+    find_task_yaml,
+    resolve_task_dir,
+    sha256_file,
+    task_fixture,
+    utc_now,
 )
 
 # Single source of truth is experiment_plugin.__version__. pyproject.toml carries the

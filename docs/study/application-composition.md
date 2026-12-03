@@ -56,9 +56,16 @@ exercise the public CLI and plugin actions rather than replacing them with fakes
 `experiment-qgis-plugin/experiment_plugin/plugin.py` registers SDK actions and
 composes session dependencies with `default_session_ports()`. The lifecycle is
 implemented in `session.py`; `SessionPorts`, `EventTracker`, and
-`ObservationSubscription` are declared in `_session_ports.py`. The default
-session façade delegates to `_tasks.py`, `_session_io.py`, `_io.py`, and
-`_versions.py`. Its core modules must not import QGIS, Qt, or `qgis_sdk`.
+`ObservationSubscription` are declared in `session_support/_session_ports.py`. The default
+session façade delegates to the `session_support` task, IO, and version modules and the shared
+`_io.py`. Review helpers live in the `review_support` package. Its core modules must not
+import QGIS, Qt, or `qgis_sdk`.
+
+The supported `experiment_plugin.session` and `experiment_plugin.review` imports
+remain available, as does `python -m experiment_plugin.review`. The SDK entry
+point remains `experiment_plugin.plugin:app`. Underscored helper module paths are
+internal and have moved with their responsibilities. Host observation, panel,
+and metrics remain top-level modules because each is a distinct responsibility.
 
 The SDK action owns `_SessionResources`, a child SDK scope and a session's
 `HostHooks` subscription from `host_observation.py`. Hooks gate callbacks while
@@ -100,7 +107,7 @@ The detailed experiment ownership notes are in
 workflow modules cannot import `experiment.adapters`, `experiment.cli`, Typer,
 or Rich, including paths found indirectly by import-linter. The plugin core
 contract forbids QGIS, Qt, and SDK imports in its listed modules, including
-`_session_ports.py`. The separate façades and plugin action module are not
+`session_support/_session_ports.py`. The separate façades and plugin action module are not
 included in those focused workflow restrictions. Static import contracts are not
 a proof that an operation has no side effects or that every module in a layer is
 port-driven.

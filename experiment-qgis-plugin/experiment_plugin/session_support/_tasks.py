@@ -41,7 +41,7 @@ def discover_task_dir(*, cwd: Path | None = None, anchor: Path | None = None) ->
     found = _search_task_dir(current)
     if found is not None:
         return found
-    package_anchor = (anchor or Path(__file__)).resolve()
+    package_anchor = (anchor or Path(__file__).parent.parent / "_tasks.py").resolve()
     search_start = package_anchor if package_anchor.is_dir() else package_anchor.parent
     found = _search_task_dir(search_start)
     if found is not None:

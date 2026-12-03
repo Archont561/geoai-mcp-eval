@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from experiment_plugin import metrics
-from experiment_plugin._processing_log import clean_text as _clean_text
+from experiment_plugin.review_support._processing_log import clean_text as _clean_text
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,7 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from experiment_plugin import _versions
+from experiment_plugin.session_support import _versions
 
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])

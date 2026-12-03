@@ -52,6 +52,25 @@ Behavioral changes belong in the relevant `experiment/features/` or
 use property-based tests for suitable pure edge cases. See [test layout and
 architecture conventions](AGENTS.md#test-layout).
 
+### Test isolation and doubles
+
+Unit and property tests must isolate external effects and shared mutable state:
+control network, subprocesses, host services, environment, clocks, and filesystem
+access outside a test-owned temporary directory. New integration tests that use
+real external dependencies should be marked `integration`, document their setup,
+and avoid running against live services unless explicitly configured. QGIS SDK
+host tests may also use the SDK's host markers. These guidelines aren't an
+automated guarantee that every existing test is isolated.
+
+Import code and types directly when useful; fixture injection isn't mandatory.
+Use fixtures for shared setup and cleanup, local doubles for one-off cases, and
+Hypothesis strategies when input variation exercises a property. Create fresh
+mutable collaborators for each Hypothesis example. Use protocol-spec mocks for
+simple interaction checks, with explicit responses; retain small stateful fakes
+when they better express behavior. A mock spec checks interface shape, not real
+behavior, and protocol attributes declared only as annotations may need special
+handling. Keep contract and integration coverage for important boundaries.
+
 ## Add a benchmark task
 
 Benchmark tasks are YAML files directly under `experiment/tasks/`. There is

@@ -3,27 +3,27 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from tempfile import TemporaryDirectory
+from unittest.mock import MagicMock, create_autospec, patch
 
 import pytest
-from hypothesis import HealthCheck, example, given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from experiment_plugin import plugin, session
+from experiment_plugin.session_support._session_ports import ObservationSubscription
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @example(explicit="/explicit/dir", configured="/from/env")
 @given(
     explicit=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789/-", min_size=1, max_size=30),
     configured=st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789/-", min_size=1, max_size=30),
 )
-def test_task_dir_prefers_explicit_path_then_environment(
-    monkeypatch: pytest.MonkeyPatch, explicit: str, configured: str
-) -> None:
-    monkeypatch.setenv("EXPERIMENT_TASK_DIR", configured)
-    assert plugin._task_dir(explicit) == explicit
-    assert plugin._task_dir("") == configured
+def test_task_dir_prefers_explicit_path_then_environment(explicit: str, configured: str) -> None:
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("EXPERIMENT_TASK_DIR", configured)
+        assert plugin._task_dir(explicit) == explicit
+        assert plugin._task_dir("") == configured
 
 
 @example(count=plugin.MAX_EVENTS - 1, source="host:project")
@@ -42,24 +42,24 @@ def test_log_capped_respects_observation_limit(count: int, source: str) -> None:
         mock_session.log.assert_not_called()
 
 
-@settings(max_examples=25, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=25)
 @example(sources=[None, "note", "note"])
 @given(
     sources=st.lists(st.one_of(st.none(), st.sampled_from(["note", "host:project"])), max_size=12)
 )
-def test_session_log_tracks_observation_sources_not_study_tools(
-    tmp_path: Path, sources: list[str | None]
-) -> None:
-    (tmp_path / "t.yaml").write_text(
-        "id: demo-task-001\nfixtures:\n  input: f.geojson\n", encoding="utf-8"
-    )
-    (tmp_path / "f.geojson").write_text("{}", encoding="utf-8")
-    sess = session.start_session("demo-task-001", tmp_path)
-    for source in sources:
-        sess.log("observed", source=source)
-    assert sess.metrics.observation_sources == list(dict.fromkeys(x for x in sources if x))
-    assert sess.metrics.raw_event_count == len(sources)
-    assert sess.metrics.processing_tools() is None
+def test_session_log_tracks_observation_sources_not_study_tools(sources: list[str | None]) -> None:
+    with TemporaryDirectory() as directory:
+        tmp_path = Path(directory)
+        (tmp_path / "t.yaml").write_text(
+            "id: demo-task-001\nfixtures:\n  input: f.geojson\n", encoding="utf-8"
+        )
+        (tmp_path / "f.geojson").write_text("{}", encoding="utf-8")
+        sess = session.start_session("demo-task-001", tmp_path)
+        for source in sources:
+            sess.log("observed", source=source)
+        assert sess.metrics.observation_sources == list(dict.fromkeys(x for x in sources if x))
+        assert sess.metrics.raw_event_count == len(sources)
+        assert sess.metrics.processing_tools() is None
 
 
 @given(seconds=st.integers(min_value=-1000, max_value=200_000))
@@ -74,23 +74,18 @@ def test_format_elapsed_pads_and_clamps(seconds: int) -> None:
     assert hours * 3600 + minutes * 60 + secs == clamped
 
 
-@pytest.fixture
-def resource_parts_factory():
-    """Return fresh session, hooks and SDK context for each Hypothesis example."""
+def make_resource_parts():
+    """Build fresh doubles for each generated example."""
+    hooks = create_autospec(ObservationSubscription, instance=True, spec_set=True)
+    hooks.pause.return_value = None
+    hooks.resume.return_value = None
+    hooks.close.return_value = None
+    return MagicMock(name="session"), hooks, MagicMock(name="context")
 
-    def make():
-        return MagicMock(name="session"), MagicMock(name="hooks"), MagicMock(name="context")
 
-    return make
-
-
-# The fixture returns a factory; no mutable mock is shared between generated examples.
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_child=st.booleans())
-def test_partial_resource_initialization_closes_injected_hooks(
-    resource_parts_factory, fail_child: bool
-) -> None:
-    sess, hooks, ctx = resource_parts_factory()
+def test_partial_resource_initialization_closes_injected_hooks(fail_child: bool) -> None:
+    sess, hooks, ctx = make_resource_parts()
     child = ctx.scope.child.return_value
     if fail_child:
         ctx.scope.child.side_effect = RuntimeError("scope failure")
@@ -103,12 +98,9 @@ def test_partial_resource_initialization_closes_injected_hooks(
         child.close.assert_called_once()
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_subscribe=st.booleans())
-def test_injected_subscription_is_retired_after_setup_failure(
-    resource_parts_factory, fail_subscribe: bool
-) -> None:
-    sess, hooks, ctx = resource_parts_factory()
+def test_injected_subscription_is_retired_after_setup_failure(fail_subscribe: bool) -> None:
+    sess, hooks, ctx = make_resource_parts()
     scope = ctx.scope.child.return_value
     scope.on_close.side_effect = lambda callback: setattr(scope, "callback", callback)
     scope.close.side_effect = lambda: scope.callback()
@@ -132,12 +124,9 @@ def test_injected_subscription_is_retired_after_setup_failure(
         hooks.close.assert_called_once()
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_pause=st.booleans())
-def test_scope_cleanup_disconnects_hooks_even_if_pause_fails(
-    resource_parts_factory, fail_pause: bool
-) -> None:
-    sess, hooks, _ctx = resource_parts_factory()
+def test_scope_cleanup_disconnects_hooks_even_if_pause_fails(fail_pause: bool) -> None:
+    sess, hooks, _ctx = make_resource_parts()
     if fail_pause:
         hooks.pause.side_effect = RuntimeError("pause failed")
     resources = plugin._SessionResources(sess, None, hooks)
@@ -149,12 +138,9 @@ def test_scope_cleanup_disconnects_hooks_even_if_pause_fails(
     hooks.close.assert_called_once()
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(operation=st.sampled_from(["ending", "abandonment"]))
-def test_failed_pause_retires_session_and_closes_resources(
-    resource_parts_factory, operation: str
-) -> None:
-    sess, hooks, _ctx = resource_parts_factory()
+def test_failed_pause_retires_session_and_closes_resources(operation: str) -> None:
+    sess, hooks, _ctx = make_resource_parts()
     hooks.pause.side_effect = RuntimeError("pause failed")
     resources = plugin._SessionResources(sess, None, hooks)
     plugin._ACTIVE[plugin._K_SESSION] = sess
@@ -165,27 +151,26 @@ def test_failed_pause_retires_session_and_closes_resources(
     hooks.close.assert_called_once()
 
 
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_resume=st.booleans())
-def test_resume_failure_after_write_error_retires_session(
-    tmp_path: Path, resource_parts_factory, fail_resume: bool
-) -> None:
-    sess, hooks, _ctx = resource_parts_factory()
-    sess.tracker.events_path = tmp_path / "events.jsonl"
-    sess.tracker.events_path.write_text("initial\n", encoding="utf-8")
-    sess.finish.side_effect = OSError("write failed")
-    if fail_resume:
-        hooks.resume.side_effect = RuntimeError("resume failed")
-    resources = plugin._SessionResources(sess, None, hooks)
-    plugin._ACTIVE[plugin._K_SESSION] = sess
-    plugin._state.RUNTIME[plugin._K_RESOURCES] = resources
-    if fail_resume:
-        with pytest.raises(BaseExceptionGroup, match="ending and resume failed"):
-            plugin._finish_or_recover(sess, resources, manual_review_complete=False)
-        assert plugin._ACTIVE[plugin._K_SESSION] is None
-        hooks.close.assert_called_once()
-    else:
-        with pytest.raises(OSError, match="write failed"):
-            plugin._finish_or_recover(sess, resources, manual_review_complete=False)
-        assert plugin._ACTIVE[plugin._K_SESSION] is sess
-        plugin._retire_session(sess, resources)
+def test_resume_failure_after_write_error_retires_session(fail_resume: bool) -> None:
+    with TemporaryDirectory() as directory:
+        tmp_path = Path(directory)
+        sess, hooks, _ctx = make_resource_parts()
+        sess.tracker.events_path = tmp_path / "events.jsonl"
+        sess.tracker.events_path.write_text("initial\n", encoding="utf-8")
+        sess.finish.side_effect = OSError("write failed")
+        if fail_resume:
+            hooks.resume.side_effect = RuntimeError("resume failed")
+        resources = plugin._SessionResources(sess, None, hooks)
+        plugin._ACTIVE[plugin._K_SESSION] = sess
+        plugin._state.RUNTIME[plugin._K_RESOURCES] = resources
+        if fail_resume:
+            with pytest.raises(BaseExceptionGroup, match="ending and resume failed"):
+                plugin._finish_or_recover(sess, resources, manual_review_complete=False)
+            assert plugin._ACTIVE[plugin._K_SESSION] is None
+            hooks.close.assert_called_once()
+        else:
+            with pytest.raises(OSError, match="write failed"):
+                plugin._finish_or_recover(sess, resources, manual_review_complete=False)
+            assert plugin._ACTIVE[plugin._K_SESSION] is sess
+            plugin._retire_session(sess, resources)

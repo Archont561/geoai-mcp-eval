@@ -8,7 +8,7 @@ from pathlib import Path
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from experiment_plugin import _session_io
+from experiment_plugin.session_support import _session_io
 
 
 @example(task_id="demo-task-001", second=0)
