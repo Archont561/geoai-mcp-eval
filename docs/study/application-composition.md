@@ -172,7 +172,7 @@ The current inventory is:
 `run cell` remains a hidden alias for `run trial`. The root callback installs a
 new `CliContext` for each invocation; an explicitly supplied context is retained.
 It contains typed capability protocols, not a global mutable service locator.
-Production composition in `_wiring.py` binds those protocols to service modules;
+Production composition in `_context.py` binds those protocols to service modules;
 constructing the context does not open network, process, or GIS resources.
 Services acquire their external resources when called. The context also owns a
 fresh `CliOutput` for each invocation: a standard console with highlighting

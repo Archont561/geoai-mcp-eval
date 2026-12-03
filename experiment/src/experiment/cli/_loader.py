@@ -14,7 +14,7 @@ import typer
 from typer import _click as click
 from typer.core import TyperGroup
 
-from experiment.cli._wiring import initialize_context
+from experiment.cli._context import initialize_context
 
 
 class RootGroup(TyperGroup):
