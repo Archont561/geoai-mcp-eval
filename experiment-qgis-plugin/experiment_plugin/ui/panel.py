@@ -259,6 +259,7 @@ class SessionPanelDialog(Dialog):
         from qgis.PyQt.QtWidgets import QPlainTextEdit
 
         log_edit = QPlainTextEdit()
+        log_edit.setObjectName("session_log")
         log_edit.setReadOnly(True)
         self._parts["log_edit"] = log_edit
         self._parts[_K_TABS] = log_edit

@@ -46,6 +46,9 @@ def _required_plugin_files() -> set[str]:
     return {
         "experiment_plugin/__init__.py",
         "experiment_plugin/plugin.py",
+        "experiment_plugin/runtime/__init__.py",
+        "experiment_plugin/runtime/session_lifecycle.py",
+        "experiment_plugin/runtime/session_resources.py",
         "experiment_plugin/_io.py",
         "experiment_plugin/observation/__init__.py",
         "experiment_plugin/observation/host_observation.py",
