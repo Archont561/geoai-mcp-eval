@@ -89,25 +89,26 @@ the lifecycle in `session/_session.py`; the contract does not prohibit that comp
 - Run selection, storage, oracle, and unexpected setup failures propagate. Trial
   drivers retain the existing behavior: token-cap exceptions produce an aborted
   trial; other driver exceptions produce an error trial, after which scoring runs.
-  Driver tracebacks are available through debug logging.
+  Driver tracebacks are available through debug logging. Interruptions derived
+  directly from `BaseException` propagate after cleanup.
 - Invalid run specifications and missing summaries have application exceptions
   mapped at the CLI boundary to the existing failure exit code. Archive harvest
   errors are deferred until archive writing and notices complete.
-- Default live runners own their chat client and close it in `finally`; injected
-  `HarnessPorts` stay caller-owned. The MCP context owns its worker and transport.
+- Workflows do not close caller-supplied ports. Default live runners own their
+  chat client and close it in `finally`, including on interruption; injected
+  `HarnessPorts` stay caller-owned. The MCP context owns its worker thread,
+  event loop, transport, and server process.
   Failed acquisition and interruption request cancellation, and pending callers
   receive a chained error if the worker stops. The worker join is bounded; Python
   cannot forcibly stop a thread that ignores cancellation.
-- The completion cache opens a handle per operation. Sandbox directories are
-  temporary, and `subprocess.run` waits for the direct child and kills it on
-  timeout. These guarantees do not extend to detached descendants.
+- The completion cache opens a diskcache handle per operation and closes it with
+  its context manager, even on errors. The sandbox owns its temporary directory
+  and removes it on exit. `subprocess.run` waits for the direct child and kills
+  and waits for it on timeout. These guarantees do not extend to detached descendants.
 - A plugin session owns its observation subscription through its SDK scope. The
   tracker and record store follow the existing append and atomic-write ordering;
   a record is published only after the terminal event is written. Failed ending
   can resume hooks only when the event log remains unchanged.
-
-The detailed experiment ownership notes are in
-`experiment/src/experiment/services/RESOURCE_OWNERSHIP.md`.
 
 ## Enforced boundaries and compatibility
 
