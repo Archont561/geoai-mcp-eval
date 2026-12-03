@@ -171,7 +171,7 @@ The current inventory is:
 | `env` | `preflight`, `model`, `backend-check`, `config`, `mcp-ops`, `mcp-selftest`, `qgis check`, `qgis run` | Workflow, backend, configuration, MCP and QGIS |
 | `run` | `mcp`, `all`, `codegen`, `trial`, `smoke` | Runs, workflow trials, tasks and optional archive packing |
 
-`run cell` remains a hidden alias for `run trial`. The root callback installs a
+The root callback installs a
 new `CliContext` for each invocation; an explicitly supplied context is retained.
 It contains typed capability protocols, not a global mutable service locator.
 Production composition in `_context.py` binds those protocols to service modules;
@@ -192,7 +192,7 @@ roots for each invocation, including eager root help, and stores them as typed
 `CliDefaults` in `CliContext`. Supplied contexts carry their own defaults. A nested
 Click default map supplies options before command parsing; caller maps override it,
 and command-line options and their environment variables take precedence over both.
-The literal defaults of `run trial` (and hidden `run cell`) remain independent.
+The literal defaults of `run trial` remain independent.
 Shared option declarations cover only identical JSON, task-root, run-ID and model
 options. Paradigm runs construct typed options by name; their arms and enforcement
 remain explicit rather than relying on positional field order. Workflow model preparation
@@ -224,3 +224,44 @@ The workflow still appends the rendered text to the GitHub step summary and writ
 independent of Typer and Rich. CLI tests can construct fresh protocol-constrained
 service doubles per invocation or property example; behavioural scenarios still
 exercise the real wiring.
+
+## Experiment vocabulary and commands
+
+A **task** describes the work to attempt. A **paradigm** describes the interaction
+approach, such as typed MCP or code generation. A **treatment** combines a paradigm,
+enforcement level, and optional catalogue hash. A **trial** is one task and
+condition at one repetition; a **run** collects trial executions and their evidence.
+`TrialKey` identifies task, paradigm, enforcement level, and repetition. It does
+not include the catalogue hash: distinct treatments can therefore share a key.
+
+An **arm** is a study label, not a synonym for every executable paradigm. The
+CLI currently executes A (typed MCP) and B (code generation); domain translation
+also recognizes C, D, and H. The driver selects execution behavior, while the
+backend profile supplies provider and model configuration.
+
+`run automated` runs both automated arms, not every paradigm. `run check-wiring`
+only lists discovered tasks and checks command wiring; it does not execute a trial.
+`run trial` selects one workflow trial; its smoke stage writes a probe rather
+than an agent result. `score rescore` scores existing run trials against the
+oracle. `env qgis run` executes a Python script in a QGIS environment, not an
+experiment trial. Scripts must use the current command names. The Tasknest
+workflow task is `experiment trial`, which invokes `run trial`. Workflow settings
+use `EXPERIMENT_RUN_ID` and `EXPERIMENT_MODEL`; the unprefixed alternatives and
+`--use-cache` are not supported. Use `--cache` to enable response reuse.
+
+### Compatibility and unresolved semantics
+
+`TrialRequest` and `TrialSummary` are the service names. Earlier class imports
+and command spellings are no longer available. Existing fields and archive keys such as
+`cell`, `cells`, and `max_cell_tokens` are unchanged. The CLI exposes the token
+limit as `--max-trial-tokens`. A future field migration needs explicit handling
+for configuration, callers, and stored artifacts rather than a mechanical rename.
+
+The `ollama` driver selects the model-driven A/B runners, while the resolved
+backend profile may point to another supported provider. Its name does not fully
+express that distinction, but changing the enum or dispatch would affect stored
+values and callers. The workflow smoke probe writes `mock-smoke`, which the domain
+normalizes to `ExecutionStatus.SMOKE`; it explicitly is not an agent run or study
+result. `RunStage.SMOKE` describes a stage, not an execution outcome. Separating
+these concepts requires a versioned historical-data policy, so their values remain
+unchanged. Assertion tiers are retained until their intended ordering is settled.

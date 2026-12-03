@@ -28,7 +28,7 @@ from experiment.cli.run.all import run_all
 from experiment.cli.run.codegen import run_codegen
 from experiment.cli.run.mcp import run_mcp
 from experiment.cli.run.smoke import run_smoke
-from experiment.cli.run.trial import run_cell
+from experiment.cli.run.trial import run_trial
 
 __all__ = [
     "app",
@@ -56,6 +56,6 @@ __all__ = [
     "run_mcp",
     "run_all",
     "run_codegen",
-    "run_cell",
+    "run_trial",
     "run_smoke",
 ]

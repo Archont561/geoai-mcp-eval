@@ -54,9 +54,9 @@ def test_injected_capabilities_across_command_groups(
     context.config.inspect_config.return_value = {"value": run_id}
     commands = (
         (["tasks", "ls", "--json"], 0),
-        (["run", "smoke"], 0),
+        (["run", "check-wiring"], 0),
         (["run", "trial", "--task-id", "test", "--run-id", run_id], 0),
-        (["score", "eval", "missing"], 1),
+        (["score", "rescore", "missing"], 1),
         (["archive", "summary", "--run-id", run_id], 0),
         (["env", "config", "--json"], 0),
     )
@@ -128,7 +128,7 @@ def test_repeated_invocations_do_not_leak_context(
 
 
 @settings(max_examples=5, suppress_health_check=[HealthCheck.function_scoped_fixture])
-@given(command=st.sampled_from([["run", "smoke"], ["env", "qgis", "check", "--json"]]))
+@given(command=st.sampled_from([["run", "check-wiring"], ["env", "qgis", "check", "--json"]]))
 def test_factory_initializes_context_once_at_root(
     cli: CliRunner, cli_context_factory: Callable[[], CliContext], command: list[str]
 ) -> None:

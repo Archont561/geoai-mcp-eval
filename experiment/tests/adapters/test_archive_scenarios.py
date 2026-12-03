@@ -202,7 +202,7 @@ def workflow_summary_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
     harvest.mkdir()
     (harvest / "env-pins.txt").write_text("repo_sha=abc123\n", encoding="utf-8")
     monkeypatch.setenv("EXPERIMENT_HARVEST_DIR", str(harvest))
-    monkeypatch.setenv("RUN_ID", "manifest-e2e")
+    monkeypatch.setenv("EXPERIMENT_RUN_ID", "manifest-e2e")
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     return harvest
 
@@ -243,7 +243,7 @@ def hosted_run(monkeypatch: pytest.MonkeyPatch) -> list:
         return ["experiment-preflight-pins"]
 
     monkeypatch.setattr(archive_service, "prune_ci_artifacts", fake_prune)
-    monkeypatch.setenv("RUN_ID", "45499999-deadbeef")
+    monkeypatch.setenv("EXPERIMENT_RUN_ID", "45499999-deadbeef")
     monkeypatch.setenv("GITHUB_RUN_ID", "45499999")
     return captured
 
@@ -753,3 +753,26 @@ def failed_execution_evidence(failed_harvest: dict) -> None:
         assert len(records) == 3
         assert [r.key.task_id for r in records if r.status == "error"] == ["analysis-de9im-001"]
         assert any(r.artifacts for r in records if r.status == "error")
+
+
+@given("the trial task has no task identifier")
+def trial_task_without_identifier(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("EXPERIMENT_TASK_ID", raising=False)
+    monkeypatch.setenv("PYTHONPATH", "src")
+
+
+@when(
+    "the researcher invokes the trial task through the task runner",
+    target_fixture="trial_task_result",
+)
+def invoke_trial_task():
+    from tasknest.testing import CliRunner as TasknestRunner
+
+    return TasknestRunner(ROOT).invoke(["run", "experiment", "trial"])
+
+
+@then("the trial command requests its required task identifier")
+def trial_task_requires_identifier(trial_task_result) -> None:
+    output = trial_task_result.stdout + trial_task_result.stderr
+    assert trial_task_result.exit_code != 0
+    assert "run trial" in output and "--task-id" in output

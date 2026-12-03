@@ -7,7 +7,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from experiment.services.runners.ports import CellRequest, RunSpec, TrialRequest
+from experiment.services.runners.ports import RunSpec, TrialRequest
 
 
 @given(repetitions=st.integers(min_value=1, max_value=50))
@@ -26,9 +26,8 @@ def test_run_spec_roundtrips_positive_repetitions(repetitions: int) -> None:
 @given(bad_rep=st.integers(max_value=0))
 @settings(max_examples=25, suppress_health_check=[HealthCheck.function_scoped_fixture])
 def test_run_spec_and_cell_request_reject_non_positive_repetitions(
-    sample_cell_request: CellRequest, bad_rep: int
+    sample_cell_request: TrialRequest, bad_rep: int
 ) -> None:
-    assert TrialRequest is CellRequest
     with pytest.raises(ValidationError):
         RunSpec(
             arms=("A",),
@@ -39,7 +38,7 @@ def test_run_spec_and_cell_request_reject_non_positive_repetitions(
             repetitions=bad_rep,
         )
     with pytest.raises(ValidationError):
-        CellRequest(**{**sample_cell_request.model_dump(), "repetition": bad_rep})
+        TrialRequest(**{**sample_cell_request.model_dump(), "repetition": bad_rep})
 
 
 @given(extra=st.text(alphabet="xyz_", min_size=1, max_size=20))

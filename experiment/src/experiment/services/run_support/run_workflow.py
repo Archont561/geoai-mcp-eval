@@ -10,8 +10,8 @@ from pydantic import BaseModel, ConfigDict
 
 from experiment.domain.task import Task
 from experiment.domain.usage import aggregate_run_usage
-from experiment.services.reports import CellSummary, RunSummary
-from experiment.services.runners.ports import CellRequest, RunSpec
+from experiment.services.reports import RunSummary, TrialSummary
+from experiment.services.runners.ports import RunSpec, TrialRequest
 
 
 class RunContext(BaseModel):
@@ -42,7 +42,7 @@ class CellSetupOperations(Protocol):
     def append_transcript(self, cell: Path, record: dict[str, Any]) -> None:
         """Append the initial trial metadata."""
 
-    def execute_cell(self, request: CellRequest) -> dict[str, Any]:
+    def execute_cell(self, request: TrialRequest) -> dict[str, Any]:
         """Execute a prepared trial."""
 
     def model_label(self, driver: str, model: str) -> str:
@@ -73,7 +73,7 @@ def run_one_cell(
     """Prepare the cell request and transcript using supplied ports."""
     cell = ops.cell_dir(ctx.output_root, selected.task.id, selected.arm, selected.repetition)
     ops.append_transcript(cell, _cell_meta_record(selected, ctx, ops))
-    req = CellRequest(
+    req = TrialRequest(
         task_path=selected.task_path,
         task=selected.task,
         arm=selected.arm,
@@ -175,7 +175,7 @@ class _RunExecution:
         ctx, operations = self.context, self.operations
         generated_at = operations.now().isoformat()
         run_usage = aggregate_run_usage([cell.get("usage") or {} for cell in cells])
-        typed_cells = tuple(CellSummary.from_mapping(cell) for cell in cells)
+        typed_cells = tuple(TrialSummary.from_mapping(cell) for cell in cells)
         summary = RunSummary(
             run_id=ctx.output_root.name,
             prototype=True,

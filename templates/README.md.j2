@@ -22,9 +22,8 @@ Thesis experiment code: **does the integration interface matter?** Expose geopro
 - A **run** is a batch of trials. Analysis tables aggregate trials by condition.
 
 Legacy names such as `cell`, `cells`, and `max_cell_tokens` remain in stored records,
-configuration, APIs, and artifact paths for compatibility. The CLI accepts the old
-`run cell` and `--max-cell-tokens` spellings alongside `run trial` and
-`--max-trial-tokens`; existing archives and automation need no migration.
+configuration, APIs, and artifact paths. The CLI uses `run trial` and
+`--max-trial-tokens`; scripts using the earlier spellings need updating.
 
 ## Layout
 

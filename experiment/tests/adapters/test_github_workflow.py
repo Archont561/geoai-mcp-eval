@@ -16,7 +16,7 @@ fixture_settings = settings(suppress_health_check=[HealthCheck.function_scoped_f
 @given(explicit=names, env_id=names, run=st.integers(min_value=1), sha=names)
 def test_resolve_run_id_precedence(explicit: str, env_id: str, run: int, sha: str) -> None:
     adapter = GitHubWorkflowAdapter(
-        env={"RUN_ID": env_id, "GITHUB_RUN_ID": str(run), "GITHUB_SHA": sha}
+        env={"EXPERIMENT_RUN_ID": env_id, "GITHUB_RUN_ID": str(run), "GITHUB_SHA": sha}
     )
     assert adapter.resolve_run_id(explicit) == explicit
     assert adapter.resolve_run_id("") == env_id
@@ -24,6 +24,8 @@ def test_resolve_run_id_precedence(explicit: str, env_id: str, run: int, sha: st
     assert gh.resolve_run_id("") == f"{run}-{sha[:8]}"
     no_sha = GitHubWorkflowAdapter(env={"GITHUB_RUN_ID": str(run)})
     assert no_sha.resolve_run_id("") == f"{run}-local"
+    ignored = GitHubWorkflowAdapter(env={"RUN_ID": env_id})
+    assert ignored.resolve_run_id("", fallback_local=False) == "local"
     empty = GitHubWorkflowAdapter(env={})
     assert empty.resolve_run_id("").startswith("local-")
     assert empty.resolve_run_id("", fallback_local=False) == "local"

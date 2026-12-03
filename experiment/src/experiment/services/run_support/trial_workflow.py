@@ -19,7 +19,7 @@ from experiment.domain.run import (
     arm_to_paradigm,
 )
 from experiment.domain.usage import TokenCapExceededError, UsageAccumulator
-from experiment.services.runners.ports import CellRequest
+from experiment.services.runners.ports import TrialRequest
 
 _logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ class TrialOperations(Protocol):
     def time(self) -> float:
         """Read the clock in seconds."""
 
-    def driver(self, request: CellRequest) -> Callable[[CellRequest], None] | None:
+    def driver(self, request: TrialRequest) -> Callable[[TrialRequest], None] | None:
         """Select a driver for the request."""
 
     def append_transcript(self, cell: Path, record: dict[str, Any]) -> None:
@@ -76,7 +76,7 @@ class CellOutcome(BaseModel):
 class _TrialExecution:
     """Bind trial operations to the active request for one execution."""
 
-    def __init__(self, req: CellRequest, ops: TrialOperations) -> None:
+    def __init__(self, req: TrialRequest, ops: TrialOperations) -> None:
         self.accumulator = req.usage or UsageAccumulator(max_cell_tokens=req.max_cell_tokens)
         self.req = req.model_copy(
             update={"usage": self.accumulator, "cache_stats": req.cache_stats or CacheStats()}
@@ -175,6 +175,6 @@ class _TrialExecution:
         return {**meta, "checks": score["checks"], "measurement": serialized}
 
 
-def run_trial(req: CellRequest, ops: TrialOperations) -> dict[str, Any]:
+def run_trial(req: TrialRequest, ops: TrialOperations) -> dict[str, Any]:
     """Run one trial with explicit clock, runner, storage and oracle dependencies."""
     return _TrialExecution(req, ops).run()

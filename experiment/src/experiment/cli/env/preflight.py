@@ -21,4 +21,3 @@ def preflight(ctx: typer.Context, run_id: str = RUN_ID_OPT) -> None:
     for key, value in pins.items():
         typer.echo(f"{key}={value}")
     typer.echo(f"env-pins written to {pins_path}")
-    typer.echo(f"RUN_ID={rid}")

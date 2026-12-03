@@ -10,7 +10,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from experiment.domain.cache_key import CacheStats
 from experiment.domain.prompts import SandboxExecution
 from experiment.services.runners import ollama_arm_a, ollama_arm_b
-from experiment.services.runners.ports import CellRequest, HarnessPorts
+from experiment.services.runners.ports import HarnessPorts, TrialRequest
 
 ROOT = Path(__file__).resolve().parents[3]
 scenarios(str(ROOT / "experiment" / "features" / "experiment-runs.feature"))
@@ -152,7 +152,7 @@ def model_requests_feature_info(fake_chat_gateway: MagicMock) -> None:
 
 
 @when("the researcher runs a typed-tool experiment trial")
-def run_typed_cell(sample_cell_request: CellRequest, fake_harness_ports: HarnessPorts) -> None:
+def run_typed_cell(sample_cell_request: TrialRequest, fake_harness_ports: HarnessPorts) -> None:
     ollama_arm_a(sample_cell_request, ports=fake_harness_ports)
 
 
@@ -217,14 +217,14 @@ def budget_model_responses(
 
 
 @when("the researcher runs a typed-tool trial end to end")
-def run_typed_integration(budget_run: dict, sample_cell_request: CellRequest) -> None:
+def run_typed_integration(budget_run: dict, sample_cell_request: TrialRequest) -> None:
     from experiment.services import runs
 
-    budget_run["result"] = runs.run_cell(sample_cell_request)
+    budget_run["result"] = runs.run_trial(sample_cell_request)
 
 
 @then("the result passes grading and the tool use is recorded")
-def typed_integration_result(budget_run: dict, sample_cell_request: CellRequest) -> None:
+def typed_integration_result(budget_run: dict, sample_cell_request: TrialRequest) -> None:
     assert budget_run["result"]["status"] == "ok"
     assert budget_run["result"]["oracle_passed"] is True
     assert "feature_info" in (sample_cell_request.cell / "transcript.jsonl").read_text(
@@ -277,14 +277,18 @@ def model_requests_unavailable_tool(monkeypatch: pytest.MonkeyPatch) -> dict:
 
 
 @when("the researcher runs a typed-tool experiment trial with that response")
-def run_with_unavailable_tool(unavailable_tool_run: dict, sample_cell_request: CellRequest) -> None:
+def run_with_unavailable_tool(
+    unavailable_tool_run: dict, sample_cell_request: TrialRequest
+) -> None:
     from experiment.services import runs
 
-    unavailable_tool_run["result"] = runs.run_cell(sample_cell_request)
+    unavailable_tool_run["result"] = runs.run_trial(sample_cell_request)
 
 
 @then("the trial completes and its transcript records the unavailable tool")
-def unavailable_tool_recorded(unavailable_tool_run: dict, sample_cell_request: CellRequest) -> None:
+def unavailable_tool_recorded(
+    unavailable_tool_run: dict, sample_cell_request: TrialRequest
+) -> None:
     assert unavailable_tool_run["result"]["status"] == "ok"
     assert "no_such_tool" in (sample_cell_request.cell / "transcript.jsonl").read_text(
         encoding="utf-8"
@@ -374,8 +378,8 @@ def model_supplies_code(fake_chat_gateway: MagicMock, fake_code_sandbox: MagicMo
     target_fixture="repeated_request",
 )
 def run_codegen_twice(
-    sample_cell_request: CellRequest, fake_harness_ports: HarnessPorts
-) -> CellRequest:
+    sample_cell_request: TrialRequest, fake_harness_ports: HarnessPorts
+) -> TrialRequest:
     first = sample_cell_request.model_copy(
         update={"arm": "B", "model_digest": "sha256:pin", "cache_stats": CacheStats()}
     )
@@ -400,7 +404,7 @@ def code_result_saved(fake_cell_workspace: MagicMock) -> None:
 
 
 @then("the second trial reuses the first model response")
-def model_response_reused(repeated_request: CellRequest, fake_chat_gateway: MagicMock) -> None:
+def model_response_reused(repeated_request: TrialRequest, fake_chat_gateway: MagicMock) -> None:
     assert fake_chat_gateway.complete.call_count == 1
     assert repeated_request.cache_stats is not None
     assert repeated_request.cache_stats.hits == 1
@@ -424,7 +428,7 @@ def model_response_with_cache(
     )
     monkeypatch.setattr(_ollama_chat, "chat_completions_sdk", fake_chat)
     profile = backends.fallback_profile("http://127.0.0.1:11434/v1", "qwen2.5:3b")
-    request = CellRequest(
+    request = TrialRequest(
         task_path=de9im_task_path,
         task=de9im_task,
         arm="B",
@@ -469,7 +473,7 @@ def run_cells_with_varied_identities(identity_cache: dict) -> None:
                 "use_cache": cache,
             }
         )
-        result = runs.run_cell(req)
+        result = runs.run_trial(req)
         records.append(
             (
                 result["cache_hit"],
@@ -498,7 +502,7 @@ def only_matching_identity_reused(identity_cache: dict) -> None:
 
 @given("a model service that fails the response request", target_fixture="failed_cached_cell")
 def failed_model_service(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sample_cell_request: CellRequest
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sample_cell_request: TrialRequest
 ) -> dict:
     from experiment.adapters.providers import _ollama_chat, backends
 
@@ -527,7 +531,7 @@ def failed_model_service(
 def run_failed_cached_cell(failed_cached_cell: dict) -> None:
     from experiment.services import runs
 
-    failed_cached_cell["result"] = runs.run_cell(failed_cached_cell["request"])
+    failed_cached_cell["result"] = runs.run_trial(failed_cached_cell["request"])
 
 
 @then("the trial fails and the response cache stays empty")
@@ -543,7 +547,7 @@ def failed_response_not_cached(failed_cached_cell: dict) -> None:
 
 
 @given("a trial whose driver fails unexpectedly", target_fixture="failing_driver")
-def failing_cell_driver(monkeypatch: pytest.MonkeyPatch, sample_cell_request: CellRequest) -> dict:
+def failing_cell_driver(monkeypatch: pytest.MonkeyPatch, sample_cell_request: TrialRequest) -> dict:
     from experiment.services import runs
 
     monkeypatch.setitem(
@@ -558,7 +562,7 @@ def failing_cell_driver(monkeypatch: pytest.MonkeyPatch, sample_cell_request: Ce
 def execute_failing_driver(failing_driver: dict) -> None:
     from experiment.services import runs
 
-    failing_driver["result"] = runs.run_cell(failing_driver["request"])
+    failing_driver["result"] = runs.run_trial(failing_driver["request"])
 
 
 @then("the trial records a failed status and failed grading")
@@ -625,14 +629,14 @@ def isolated_code_reply(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @when("the researcher runs a code-generation trial end to end")
-def run_codegen_integration(codegen_run: dict, sample_cell_request: CellRequest) -> None:
+def run_codegen_integration(codegen_run: dict, sample_cell_request: TrialRequest) -> None:
     from experiment.services import runs
 
-    codegen_run["result"] = runs.run_cell(sample_cell_request.model_copy(update={"arm": "B"}))
+    codegen_run["result"] = runs.run_trial(sample_cell_request.model_copy(update={"arm": "B"}))
 
 
 @then("the result passes grading and the input is not left in the trial directory")
-def isolated_codegen_result(codegen_run: dict, sample_cell_request: CellRequest) -> None:
+def isolated_codegen_result(codegen_run: dict, sample_cell_request: TrialRequest) -> None:
     codegen_passes(codegen_run)
     assert not (sample_cell_request.cell / "input.geojson").exists()
 
@@ -665,13 +669,13 @@ def non_code_reply(monkeypatch: pytest.MonkeyPatch, response: str) -> None:
 
 
 @then("the trial fails grading without saving a result")
-def non_code_not_graded(codegen_run: dict, sample_cell_request: CellRequest) -> None:
+def non_code_not_graded(codegen_run: dict, sample_cell_request: TrialRequest) -> None:
     assert codegen_run["result"]["oracle_passed"] is False
     assert not (sample_cell_request.cell / "result.json").exists()
 
 
 @then("the transcript explains that executable code was missing")
-def missing_code_recorded(sample_cell_request: CellRequest) -> None:
+def missing_code_recorded(sample_cell_request: TrialRequest) -> None:
     transcript = (sample_cell_request.cell / "transcript.jsonl").read_text(encoding="utf-8")
     assert "no python block found" in transcript
     assert "<string>" not in transcript
@@ -755,10 +759,10 @@ def sufficient_budget(budget_run: dict) -> None:
 
 
 @when("the researcher runs the trial with its budget")
-def run_with_budget(budget_run: dict, sample_cell_request: CellRequest) -> None:
+def run_with_budget(budget_run: dict, sample_cell_request: TrialRequest) -> None:
     from experiment.services import runs
 
-    budget_run["result"] = runs.run_cell(
+    budget_run["result"] = runs.run_trial(
         sample_cell_request.model_copy(
             update={
                 "cell": budget_run["cell"],

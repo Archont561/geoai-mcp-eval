@@ -21,7 +21,7 @@ from experiment.domain.run import Arm
 from experiment.services.workflow import WorkflowCellSpec
 
 
-def run_cell(  # noqa: CC102
+def run_trial(  # noqa: CC102
     ctx: typer.Context,
     arm: Arm = CELL_ARM_OPT,
     task_id: str = CELL_TASK_OPT,

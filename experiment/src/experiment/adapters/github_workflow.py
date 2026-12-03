@@ -1,6 +1,6 @@
 """Adapter for GitHub Actions workflow outputs, step summaries, and run metadata.
 
-Centralises all ``GITHUB_OUTPUT``, ``GITHUB_STEP_SUMMARY``, ``RUN_ID``, and
+Centralises all ``GITHUB_OUTPUT``, ``GITHUB_STEP_SUMMARY``, ``EXPERIMENT_RUN_ID``, and
 GitHub Actions run-URL handling so workflow services and CLI commands never
 duplicate environment lookups or file-append formatting.
 """
@@ -70,11 +70,11 @@ class GitHubWorkflowAdapter:
         return self._env.get("GITHUB_ACTIONS", "").lower() == "true"
 
     def resolve_run_id(self, explicit: str = "", *, fallback_local: bool = True) -> str:
-        """Resolve run id: explicit -> RUN_ID -> GITHUB_RUN_ID-sha -> local fallback."""
+        """Resolve run id: explicit -> EXPERIMENT_RUN_ID -> GITHUB_RUN_ID-sha -> local fallback."""
         if explicit:
             return explicit
-        if self._env.get("RUN_ID"):
-            return self._env["RUN_ID"]
+        if self._env.get("EXPERIMENT_RUN_ID"):
+            return self._env["EXPERIMENT_RUN_ID"]
         if self._env.get("GITHUB_RUN_ID"):
             sha = self._env.get("GITHUB_SHA", "local")[:8]
             return f"{self._env['GITHUB_RUN_ID']}-{sha}"

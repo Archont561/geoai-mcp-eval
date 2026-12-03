@@ -28,7 +28,7 @@ EXPECTED_DIGEST_OPT = typer.Option(
 )
 
 OPT_MODEL_OPT = typer.Option(
-    None, "--model", envvar=["EXPERIMENT_MODEL", "MODEL"], help="Optional model override"
+    None, "--model", envvar="EXPERIMENT_MODEL", help="Optional model override"
 )
 
 HOST_OPT = typer.Option(

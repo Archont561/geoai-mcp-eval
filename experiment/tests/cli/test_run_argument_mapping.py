@@ -15,7 +15,11 @@ from experiment.cli._context import CliContext
 @settings(
     max_examples=12, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
-@given(command=st.sampled_from(["mcp", "all", "codegen"]), cache=st.booleans(), pack=st.booleans())
+@given(
+    command=st.sampled_from(["mcp", "automated", "codegen"]),
+    cache=st.booleans(),
+    pack=st.booleans(),
+)
 def test_all_run_options_map_to_named_fields(
     cli: CliRunner,
     cli_context_factory: Callable[[], CliContext],
@@ -43,7 +47,7 @@ def test_all_run_options_map_to_named_fields(
         "suite",
         "--backend",
         "custom",
-        "--max-cell-tokens",
+        "--max-trial-tokens",
         "456",
         "--cache-dir",
         "cache-dir",
@@ -53,13 +57,14 @@ def test_all_run_options_map_to_named_fields(
         args += ["--enforce", "syntactic"]
     if pack:
         args += ["--pack-zip"]
-    with patch(f"experiment.cli.run.{command}.execute_run") as execute:
+    module = "all" if command == "automated" else command
+    with patch(f"experiment.cli.run.{module}.execute_run") as execute:
         result = cli.invoke(app, args, obj=context)
     assert result.exit_code == 0, result.output
     options, injected = execute.call_args.args
     assert injected is context
     assert options.model_dump() == {
-        "arms": {"mcp": "A", "all": "both", "codegen": "B"}[command],
+        "arms": {"mcp": "A", "automated": "both", "codegen": "B"}[command],
         "task": "task-x",
         "root": Path("suite"),
         "output_dir": Path("out"),
@@ -79,12 +84,13 @@ def test_all_run_options_map_to_named_fields(
 @settings(
     max_examples=6, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
-@given(command=st.sampled_from(["mcp", "all", "codegen"]))
+@given(command=st.sampled_from(["mcp", "automated", "codegen"]))
 def test_optional_run_arguments_remain_none(
     cli: CliRunner, cli_context_factory: Callable[[], CliContext], command: str
 ) -> None:
     context = cli_context_factory()
-    with patch(f"experiment.cli.run.{command}.execute_run") as execute:
+    module = "all" if command == "automated" else command
+    with patch(f"experiment.cli.run.{module}.execute_run") as execute:
         result = cli.invoke(app, ["run", command], obj=context)
     assert result.exit_code == 0, result.output
     options = execute.call_args.args[0]
@@ -116,7 +122,7 @@ def test_shared_model_option_keeps_environment_precedence(
 @settings(
     max_examples=6, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
-@given(command=st.sampled_from(["model", "trial", "cell"]))
+@given(command=st.sampled_from(["model", "trial"]))
 def test_workflow_model_defaults_match_across_invocation_paths(
     cli: CliRunner, cli_context_factory: Callable[[], CliContext], command: str
 ) -> None:
@@ -140,3 +146,28 @@ def test_workflow_model_defaults_match_across_invocation_paths(
     assert WorkflowCellSpec(arm="A", task_id="x").model == selected
     assert signature(run_model).parameters["model"].default == selected
     assert selected != DEFAULT_MODEL
+
+
+@settings(max_examples=5, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(old_model=st.text(alphabet="abc123", min_size=1, max_size=8))
+def test_unprefixed_model_and_run_id_do_not_override_workflow_defaults(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], old_model: str
+) -> None:
+    from experiment.domain.backend import DEFAULT_WORKFLOW_MODEL
+
+    context = cli_context_factory()
+    context.workflow.run_workflow_cell.return_value = Path("trial")
+    result = cli.invoke(
+        app,
+        ["run", "trial", "--task-id", "x"],
+        obj=context,
+        env={
+            "EXPERIMENT_MODEL": None,
+            "EXPERIMENT_RUN_ID": None,
+            "MODEL": old_model,
+            "RUN_ID": "old-run",
+        },
+    )
+    assert result.exit_code == 0, result.output
+    spec = context.workflow.run_workflow_cell.call_args.args[0]
+    assert spec.model == DEFAULT_WORKFLOW_MODEL and spec.run_id == ""

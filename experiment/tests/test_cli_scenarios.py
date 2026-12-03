@@ -148,7 +148,7 @@ def help_lists_group(result: dict, group: str) -> None:
 
 @when("I run the study smoke check", target_fixture="result")
 def run_smoke_check(cli: CliRunner) -> dict:
-    return run_cli(cli, "run smoke")
+    return run_cli(cli, "run check-wiring")
 
 
 @then("the action succeeds")
@@ -577,7 +577,7 @@ def repeated_trials_are_recorded(cli: CliRunner, output: Path, result: dict) -> 
     assert result["exit_code"] == 0, result["output"]
     for repetition in (1, 2):
         assert (output / f"cell-A-analysis-de9im-001-r{repetition}" / "score.json").is_file()
-    evaluated = run_cli(cli, f"score eval {output} --json")
+    evaluated = run_cli(cli, f"score rescore {output} --json")
     displayed = run_cli(cli, f"score show {output} --json")
     archive = output.parent / f"experiment-run-{output.name}.zip"
     inspected = run_cli(cli, f"archive inspect {archive} --json")
@@ -635,9 +635,9 @@ def score_archive_and_folder(cli: CliRunner, scored_run: dict) -> None:
     archive = scored_run["archive"]
     output = scored_run["output"]
     scored_run["results"] = [
-        run_cli(cli, f"score eval {archive}"),
+        run_cli(cli, f"score rescore {archive}"),
         run_cli(cli, f"score show {archive}"),
-        run_cli(cli, f"score eval {output} --json"),
+        run_cli(cli, f"score rescore {output} --json"),
     ]
 
 
@@ -686,7 +686,7 @@ def output_warns_not_study(result: dict) -> None:
 
 @when("I rescore that completed run", target_fixture="rescored")
 def rescore_run(cli: CliRunner, output: Path) -> dict:
-    return run_cli(cli, f"score eval {output}")
+    return run_cli(cli, f"score rescore {output}")
 
 
 @then("the rescore reports one of one trials passed the oracle")
@@ -708,7 +708,7 @@ def corrupt_and_rescore(cli: CliRunner, output: Path) -> dict:
     result = json.loads(path.read_text(encoding="utf-8"))
     result.update({"relation": "disjoint", "de9im": "FF*FF****"})
     path.write_text(json.dumps(result), encoding="utf-8")
-    return run_cli(cli, f"score eval {output}")
+    return run_cli(cli, f"score rescore {output}")
 
 
 @then("the rescore reports zero trials passed the oracle")
@@ -728,7 +728,7 @@ def empty_long_output_folder(tmp_path: Path) -> Path:
 
 @when("I attempt to score that empty output folder", target_fixture="result")
 def score_empty_folder(cli: CliRunner, output: Path) -> dict:
-    return run_cli(cli, f"score eval {output}")
+    return run_cli(cli, f"score rescore {output}")
 
 
 @then("the explanation states that no trials were found")
@@ -754,7 +754,7 @@ def explanation_summary_missing(result: dict, output: Path) -> None:
 
 @when(parsers.parse('I request a run using unknown driver "{driver}"'), target_fixture="result")
 def request_unknown_driver(cli: CliRunner, output: Path, driver: str) -> dict:
-    return run_cli(cli, f"run all --driver {driver} --output-dir {output}")
+    return run_cli(cli, f"run automated --driver {driver} --output-dir {output}")
 
 
 @then("the explanation identifies the supported execution drivers")
@@ -799,7 +799,7 @@ def request_codegen_with_enforce(cli: CliRunner, output: Path) -> dict:
 
 @when(parsers.parse('I request a run using unknown backend "{backend}"'), target_fixture="result")
 def request_unknown_backend(cli: CliRunner, output: Path, backend: str) -> dict:
-    return run_cli(cli, f"run all --backend {backend} --output-dir {output}")
+    return run_cli(cli, f"run automated --backend {backend} --output-dir {output}")
 
 
 @then("the explanation identifies the unknown backend")
@@ -817,7 +817,7 @@ def hosted_backend_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @when("I request a model run on the hosted backend", target_fixture="result")
 def request_hosted_model_run(cli: CliRunner, output: Path) -> dict:
-    return run_cli(cli, f"run all --driver ollama --backend free-open --output-dir {output}")
+    return run_cli(cli, f"run automated --driver ollama --backend free-open --output-dir {output}")
 
 
 @then("the explanation identifies the missing hosted-service credential")
@@ -830,33 +830,12 @@ def missing_credential_explained(result: dict) -> None:
 
 @when("I request a run with a zero token budget per trial", target_fixture="result")
 def request_zero_token_budget(cli: CliRunner, output: Path) -> dict:
-    return run_cli(cli, f"run all --max-trial-tokens 0 --output-dir {output}")
+    return run_cli(cli, f"run automated --max-trial-tokens 0 --output-dir {output}")
 
 
 @then("the explanation says the token budget must be positive")
 def token_budget_explained(result: dict) -> None:
     assert "--max-trial-tokens must be a positive integer" in _plain_output(result)
-
-
-# prototype-runs.feature — Current and earlier token-budget options reject the same invalid value
-
-
-@when(
-    "I request invalid trial budgets using the current and earlier options",
-    target_fixture="budget_aliases",
-)
-def request_both_budget_spellings(cli: CliRunner, output: Path) -> list[dict]:
-    return [
-        run_cli(cli, f"run all {option} 0 --output-dir {output}")
-        for option in ("--max-trial-tokens", "--max-cell-tokens")
-    ]
-
-
-@then("both options report the same invalid-budget explanation")
-def both_budget_spellings_rejected(budget_aliases: list[dict]) -> None:
-    for result in budget_aliases:
-        assert result["exit_code"] == 2
-        assert "--max-trial-tokens must be a positive integer" in _plain_output(result)
 
 
 # prototype-runs.feature — Model token counts are recorded in the transcript and run records
@@ -963,7 +942,7 @@ def run_model_codegen_with_cap(cli: CliRunner, output: Path, task_id: str, cap: 
     return run_cli(
         cli,
         f"run codegen --driver ollama --task {task_id} "
-        f"--max-cell-tokens {cap} --output-dir {output}",
+        f"--max-trial-tokens {cap} --output-dir {output}",
     )
 
 
@@ -1232,7 +1211,7 @@ def prepared_workflow_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     def fail_passthrough(cmd, **_kw):
         raise AssertionError(f"smoke probe must not spawn CLI subprocess: {cmd}")
 
-    monkeypatch.setattr(workflow.workflow_pilot.runs_service, "run_cell", fake_run_cell)
+    monkeypatch.setattr(workflow.workflow_pilot.runs_service, "run_trial", fake_run_cell)
     monkeypatch.setattr(subprocess_runner, "run_passthrough", fail_passthrough)
     return {"root": tmp_path, "seen": seen}
 
@@ -1245,7 +1224,7 @@ def run_pilot_and_smoke(cli: CliRunner, workflow_runtime: dict) -> None:
         "--model qwen2.5:3b --run-id rid-p",
     )
     workflow_runtime["smoke"] = run_cli(
-        cli, "run cell --arm B --task-id analysis-de9im-001 --stage smoke --run-id rid-s"
+        cli, "run trial --arm B --task-id analysis-de9im-001 --stage smoke --run-id rid-s"
     )
 
 
@@ -1267,10 +1246,10 @@ def smoke_cell_is_simulated(workflow_runtime: dict) -> None:
     assert manifest["status"] == "mock-smoke"
 
 
-# workflow.feature — Current run settings take precedence over older settings
+# workflow.feature — Workflow trials use the selected run settings
 
 
-@given("current and older workflow settings are both present", target_fixture="workflow_settings")
+@given("workflow settings are present", target_fixture="workflow_settings")
 def mixed_workflow_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     from experiment.services import workflow
 
@@ -1285,12 +1264,10 @@ def mixed_workflow_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def start_cell_with_reuse(cli: CliRunner, workflow_settings: dict) -> None:
     current = cli.invoke(
         app,
-        ["run", "cell", "--task-id", "analysis-de9im-001", "--cache"],
+        ["run", "trial", "--task-id", "analysis-de9im-001", "--cache"],
         env={
             "EXPERIMENT_RUN_ID": "new-run-id",
-            "RUN_ID": "legacy-run-id",
             "EXPERIMENT_MODEL": "new-model:7b",
-            "MODEL": "legacy-model:3b",
         },
     )
     assert current.exit_code == 0, current.output
@@ -1301,28 +1278,6 @@ def start_cell_with_reuse(cli: CliRunner, workflow_settings: dict) -> None:
 def current_settings_are_used(workflow_settings: dict) -> None:
     spec = workflow_settings["current"]
     assert (spec.run_id, spec.model, spec.use_cache) == ("new-run-id", "new-model:7b", True)
-
-
-@when("only older workflow settings are present")
-def legacy_settings_are_supported(
-    cli: CliRunner, workflow_settings: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("EXPERIMENT_RUN_ID", raising=False)
-    monkeypatch.delenv("EXPERIMENT_MODEL", raising=False)
-    result = cli.invoke(
-        app,
-        ["run", "cell", "--task-id", "analysis-de9im-001", "--use-cache"],
-        env={"RUN_ID": "legacy-run-id", "MODEL": "legacy-model:3b"},
-    )
-    assert result.exit_code == 0, result.output
-    spec = workflow_settings["captured"][-1]
-    assert (spec.run_id, spec.model, spec.use_cache) == ("legacy-run-id", "legacy-model:3b", True)
-
-
-@then("the trial uses the older settings and enables reuse")
-def legacy_settings_are_used(workflow_settings: dict) -> None:
-    spec = workflow_settings["captured"][-1]
-    assert (spec.run_id, spec.model, spec.use_cache) == ("legacy-run-id", "legacy-model:3b", True)
 
 
 # workflow.feature — Harvest records a failed determinism check for missing trial output
@@ -1380,7 +1335,7 @@ def failed_harvest_determinism(empty_harvest: dict) -> None:
 
 @when("I run a scripted pass over the full pilot suite in both paradigms", target_fixture="result")
 def run_full_scripted_pass(cli: CliRunner, output: Path) -> dict:
-    return run_cli(cli, f"run all --driver scripted --output-dir {output}")
+    return run_cli(cli, f"run automated --driver scripted --output-dir {output}")
 
 
 @then("the run reports all six trials passed the oracle")
@@ -1423,7 +1378,7 @@ def every_cell_saves_artifacts(output: Path) -> None:
     target_fixture="result",
 )
 def run_targeted_scripted_pass(cli: CliRunner, output: Path, task_ids: str) -> dict:
-    return run_cli(cli, f"run all --driver scripted --task {task_ids} --output-dir {output}")
+    return run_cli(cli, f"run automated --driver scripted --task {task_ids} --output-dir {output}")
 
 
 @then("the run reports all four trials passed the oracle")
@@ -1708,66 +1663,6 @@ def catalogue_names_op(result: dict, op: str) -> None:
     assert op in result["output"]
 
 
-# prototype-runs.feature — Earlier trial commands and budget settings produce the same result
-
-
-@given(
-    "current and earlier trial interfaces with equivalent settings", target_fixture="alias_trials"
-)
-def equivalent_trial_interfaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
-    from experiment.services import workflow
-
-    captured = []
-    monkeypatch.setattr(
-        workflow, "run_workflow_cell", lambda spec: (captured.append(spec), tmp_path)[1]
-    )
-    return {"captured": captured, "tmp_path": tmp_path}
-
-
-@when("the researcher runs both command and budget spellings")
-def run_both_trial_interfaces(cli: CliRunner, alias_trials: dict) -> None:
-    commands = [
-        cli.invoke(app, ["run", name, "--task-id", "analysis-de9im-001", "--run-id", "same"])
-        for name in ("trial", "cell")
-    ]
-    outputs = []
-    for index, flag in enumerate(("--max-trial-tokens", "--max-cell-tokens")):
-        out = alias_trials["tmp_path"] / f"budget-{index}"
-        result = cli.invoke(
-            app,
-            [
-                "run",
-                "codegen",
-                "--driver",
-                "scripted",
-                "--task",
-                "analysis-de9im-001",
-                flag,
-                "1000",
-                "--output-dir",
-                str(out),
-            ],
-        )
-        outputs.append((result, out))
-    alias_trials.update(commands=commands, budgets=outputs)
-
-
-@then("both trial commands select the same trial")
-def equivalent_trial_commands(alias_trials: dict) -> None:
-    assert all(result.exit_code == 0 for result in alias_trials["commands"])
-    assert len(alias_trials["captured"]) == 2
-    assert alias_trials["captured"][0] == alias_trials["captured"][1]
-
-
-@then("both valid budget options produce the same scored outcome")
-def equivalent_trial_budgets(alias_trials: dict) -> None:
-    summaries = []
-    for result, out in alias_trials["budgets"]:
-        assert result.exit_code == 0, result.output
-        summaries.append(json.loads((out / "summary.json").read_text(encoding="utf-8")))
-    assert [(summary["passed"], summary["total"]) for summary in summaries] == [(1, 1), (1, 1)]
-
-
 @given("a selected study configuration for GIS script timeouts", target_fixture="timeout_config")
 def selected_timeout_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "experiment.toml"
@@ -1792,3 +1687,8 @@ def timeout_help_matches_configuration(timeout_help: list[dict]) -> None:
     for result, timeout in zip(timeout_help, (17, 29), strict=True):
         assert result["exit_code"] == 0, result
         assert f"[default: {timeout}]" in _plain_output(result)
+
+
+@when(parsers.parse('I invoke the removed spelling "{command}"'), target_fixture="result")
+def invoke_removed_spelling(cli: CliRunner, command: str) -> dict:
+    return run_cli(cli, command)

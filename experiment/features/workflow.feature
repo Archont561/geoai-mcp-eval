@@ -64,12 +64,10 @@ Feature: End-to-end researcher study workflow
       Then the pilot records the model identity and successful grading
       And the smoke trial records a simulated check
 
-    Scenario: Current run settings take precedence over older settings
-      Given current and older workflow settings are both present
+    Scenario: Workflow trials use the selected run settings
+      Given workflow settings are present
       When the researcher starts a workflow trial with response reuse enabled
       Then the trial uses the current settings and enables reuse
-      When only older workflow settings are present
-      Then the trial uses the older settings and enables reuse
 
   Rule: Harvesting reports missing or invalid trial evidence
 

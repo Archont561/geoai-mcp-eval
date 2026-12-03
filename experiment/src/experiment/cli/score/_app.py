@@ -12,6 +12,6 @@ app = typer.Typer(
     cls=StandaloneGroup,
     help="Score runs against the oracle, verify determinism, and view results.",
 )
-app.command("eval")(evaluate)
+app.command("rescore")(evaluate)
 app.command("determinism")(determinism)
 app.command("show")(show)

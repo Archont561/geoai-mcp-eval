@@ -83,11 +83,11 @@ def execute_pilot_cell(
     base: dict[str, object],
     ollama_bin: str,
 ) -> dict[str, object]:
-    """Run one pilot trial through ``runs.run_cell`` and return its manifest payload."""
+    """Run one pilot trial through ``runs.run_trial`` and return its manifest payload."""
     digest = resolve_pilot_digest(ollama_bin, spec.model)
     append_transcript(cell_dir, {"role": "meta", **base, "model_digest": digest})
     req = _build_pilot_request(repo_root, cell_dir, spec, str(base["run_id"]), digest)
-    result = runs_service.run_cell(req)
+    result = runs_service.run_trial(req)
     return {
         **base,
         "status": result["status"],
