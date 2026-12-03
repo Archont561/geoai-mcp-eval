@@ -29,6 +29,7 @@ from plugin_harness import (
     read_events,
     read_record,
     remove_host,
+    render_panel,
     view_context,
 )
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -930,6 +931,36 @@ def clock_reads_zero(panel_state: dict) -> None:
     assert re.fullmatch(r"00:00:\d\d", panel_state["dialog"]._parts["elapsed_label"].text())
 
 
+# session-panel.feature — Separate panels keep their controls independent when one closes
+
+
+@given("two idle session panels are open", target_fixture="independent_panels")
+def open_two_panels(panel, task_suite) -> dict:
+    return {"first": panel({"task_id": DEMO_TASK_ID}), "second": panel({"task_id": DEMO_TASK_ID})}
+
+
+@when("the first panel closes and the second starts a session")
+def close_one_start_other(independent_panels: dict) -> None:
+    first = independent_panels["first"]
+    first.ctx.scope.close()
+    assert [timer.started for timer in FakeTimer.instances] == [False, False, True, True]
+    independent_panels["second"]._parts["start_button"].click()
+
+
+@then("the second panel starts its own session")
+def second_panel_started(independent_panels: dict) -> None:
+    session = plugin._ACTIVE["session"]
+    assert session is not None and session.task_id == DEMO_TASK_ID
+    assert "session started" in independent_panels["second"]._parts["status_label"].text()
+
+
+@then("the closed panel does not start another session")
+def closed_panel_is_disconnected(independent_panels: dict) -> None:
+    session = plugin._ACTIVE["session"]
+    independent_panels["first"]._parts["start_button"].click()
+    assert plugin._ACTIVE["session"] is session
+
+
 # session-panel.feature — Starting from the panel begins a real recording
 
 
@@ -1255,7 +1286,7 @@ def start_without_actions(loaded: PluginHandle, qt) -> dict:
     dialog = plugin.SessionPanelDialog()
     dialog.initial = {"task_id": DEMO_TASK_ID}
     dialog.ctx = _NoActions()
-    dialog.build()
+    render_panel(dialog)
     dialog._parts["start_button"].click()
     return {"dialog": dialog}
 
@@ -1280,7 +1311,7 @@ def start_with_broken_dispatch(loaded: PluginHandle, qt) -> dict:
     dialog = plugin.SessionPanelDialog()
     dialog.initial = {"task_id": DEMO_TASK_ID}
     dialog.ctx = _HasRaises()
-    dialog.build()
+    render_panel(dialog)
     dialog._parts["start_button"].click()
     return {"dialog": dialog}
 
@@ -1303,7 +1334,7 @@ def start_with_raising_action(loaded: PluginHandle, qt) -> dict:
     dialog = plugin.SessionPanelDialog()
     dialog.initial = {"task_id": DEMO_TASK_ID}
     dialog.ctx = view_context(loaded, actions=_BrokenActions())
-    dialog.build()
+    render_panel(dialog)
     dialog._parts["start_button"].click()
     return {"dialog": dialog}
 

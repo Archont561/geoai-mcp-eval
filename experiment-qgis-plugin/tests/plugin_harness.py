@@ -110,10 +110,20 @@ class FakeTimer:
     def start(self) -> None:
         self.started = True
 
+    def stop(self) -> None:
+        self.started = False
+
 
 class FakeWidget:
     def __init__(self) -> None:
         self.layout = None
+        self.object_name = ""
+
+    def setObjectName(self, name) -> None:
+        self.object_name = name
+
+    def setParent(self, parent) -> None:
+        pass
 
 
 class FakeLabel:
@@ -124,6 +134,12 @@ class FakeLabel:
         self.style = None
         self.enabled = True
         FakeLabel.instances.append(self)
+
+    def setObjectName(self, name) -> None:
+        self.object_name = name
+
+    def setParent(self, parent) -> None:
+        pass
 
     def setStyleSheet(self, style) -> None:
         self.style = style
@@ -178,6 +194,9 @@ class FakePushButton:
 
 
 class FakePlainTextEdit:
+    def setParent(self, parent) -> None:
+        pass
+
     def __init__(self) -> None:
         self._text = ""
         self.read_only = False
@@ -247,8 +266,53 @@ class FakeFileDialog:
         return cls._next_path, filter_
 
 
+def _mount_fake_component(component, parent, *, on_change):
+    """Render SDK components against the small Qt test double."""
+    from qgis_sdk.ui import Button, Custom, Tabs, Text
+
+    if isinstance(component, Custom):
+        widget = component.resolve(parent)
+    elif isinstance(component, Button):
+        widget = FakePushButton(component.text)
+        widget.clicked.connect(lambda: on_change(None))
+    elif isinstance(component, Text):
+        widget = FakeLineEdit()
+    elif isinstance(component, Tabs):
+        widget = FakeTabWidget()
+        for child in component.children():
+            widget.addTab(child.mount(widget), child.label)
+    else:
+        widget = FakeWidget()
+        for child in component.children():
+            child.mount(widget)
+
+    def apply(value):
+        if isinstance(component, Text):
+            widget.setText(str(value))
+
+    return types.SimpleNamespace(widget=widget, apply=apply, dispose=lambda: None)
+
+
+def render_panel(dialog):
+    """Build, mount, and wire a panel like the SDK desktop host."""
+    from qgis_sdk.core import ResourceScope
+    from qgis_sdk.ui import wire_surface
+
+    if not hasattr(dialog.ctx, "scope"):
+        dialog.ctx.scope = ResourceScope()
+    root = dialog.build()
+    root.attach(dialog.ctx)
+    widget = root.mount()
+    wire_surface(dialog, root, dialog.ctx)
+    dialog._parts["tabs"] = widget
+    return dialog
+
+
 def install_fake_qt(monkeypatch: pytest.MonkeyPatch) -> None:
     """Install the Qt double and reset its cross-scenario state."""
+    catalogue = types.ModuleType("qgis_sdk.adapters.qgis.components")
+    catalogue.mount = _mount_fake_component
+    monkeypatch.setitem(sys.modules, "qgis_sdk.adapters.qgis.components", catalogue)
     core = types.ModuleType("qgis.PyQt.QtCore")
     core.QTimer = FakeTimer
     widgets = types.ModuleType("qgis.PyQt.QtWidgets")
@@ -508,6 +572,7 @@ def view_context(handle: PluginHandle, *, actions: Any = None) -> Any:
     class _ViewContext:
         def __init__(self, base) -> None:
             self._base = base
+            self.scope = base.scope.child()
 
         def __getattr__(self, name):
             return getattr(self._base, name)
@@ -631,8 +696,7 @@ def panel(qt: None, loaded_plugin: PluginHandle) -> Any:
         dialog = plugin.SessionPanelDialog()
         dialog.initial = initial or {}
         dialog.ctx = view_context(loaded_plugin)
-        dialog.build()
-        return dialog
+        return render_panel(dialog)
 
     return build
 
