@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from experiment.domain.run import ExperimentRun, TrialMeasurement
-from experiment.services.reports import CellSummary, CheckView, RunSummary
+from experiment.services.reports import CheckView, RunSummary, TrialSummary
 
 
 class TrialLocation(Protocol):
@@ -29,9 +29,9 @@ class TrialLocation(Protocol):
         """Provide this operation from the infrastructure boundary."""
 
 
-def _rescore_cell(report: dict[str, Any], cell: TrialLocation) -> CellSummary:
+def _rescore_cell(report: dict[str, Any], cell: TrialLocation) -> TrialSummary:
     checks = tuple(CheckView.from_mapping(c) for c in report.get("checks", ()))
-    return CellSummary(
+    return TrialSummary(
         task=cell.task_id,
         arm=cell.arm,
         repetition=cell.repetition,
@@ -51,7 +51,7 @@ def _rescore_cell(report: dict[str, Any], cell: TrialLocation) -> CellSummary:
     )
 
 
-def _archive_cell_row(measurement: TrialMeasurement) -> CellSummary:
+def _archive_cell_row(measurement: TrialMeasurement) -> TrialSummary:
     arm = "A" if measurement.key.paradigm == "typed_mcp" else "B"
     checks = tuple(
         CheckView(assertion_id=a.assertion_id, passed=a.passed, detail=a.detail)
@@ -59,7 +59,7 @@ def _archive_cell_row(measurement: TrialMeasurement) -> CellSummary:
     )
     passed = bool(measurement.outcomes.task_success)
     wall = round(measurement.economics.wall_seconds or 0.0, 2)
-    return CellSummary(
+    return TrialSummary(
         task=measurement.key.task_id,
         arm=arm,
         paradigm=measurement.key.paradigm,
@@ -112,7 +112,7 @@ def rescore_run(run_dir: Path, task_root: Path, operations: RescoreOperations) -
     if operations.is_archive(run_dir):
         return _summary_from_archive(operations.archive_run(run_dir))
     tasks = operations.task_paths(task_root)
-    rows: list[CellSummary] = []
+    rows: list[TrialSummary] = []
     for trial in operations.discover_trials(run_dir):
         if trial.task_id in tasks:
             report = operations.score_trial(tasks[trial.task_id], trial)

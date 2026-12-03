@@ -42,7 +42,6 @@ OUTPUT_OPTION = typer.Option(None, "--output-dir", help="Output directory for ru
 MAX_CELL_TOKENS_OPTION = typer.Option(
     None,
     "--max-trial-tokens",
-    "--max-cell-tokens",
     help="Abort a trial if reported tokens exceed this positive integer",
 )
 
@@ -84,7 +83,6 @@ CELL_ENFORCE_OPT = typer.Option(
 CELL_CACHE_OPT = typer.Option(
     False,
     "--cache/--no-cache",
-    "--use-cache/--no-cache",
     envvar="EXPERIMENT_USE_LLM_CACHE",
     help="Use local SQLite LLM completion cache",
 )

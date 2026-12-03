@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 from rich.console import Console
 
 from experiment.cli._output import CliOutput
-from experiment.services.reports import CellSummary, CheckView, RunSummary
+from experiment.services.reports import CheckView, RunSummary, TrialSummary
 
 
 @example(task_id="analysis-de9im-001")
@@ -21,7 +21,7 @@ def test_print_score_table_renders_summary(task_id: str) -> None:
         model="scripted",
         generated_at="2026-11-25T00:00:00Z",
         cells=(
-            CellSummary(
+            TrialSummary(
                 task=task_id,
                 arm="A",
                 status="ok",

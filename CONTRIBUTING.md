@@ -120,10 +120,10 @@ These commands use the committed pilot tasks and don't require a live model:
 pixi run experiment tasks ls
 pixi run experiment tasks show analysis-de9im-001
 pixi run experiment tasks validate
-pixi run experiment run smoke
-pixi run experiment run all --driver scripted --task all --repetitions 1 --output-dir results/contributor-demo --pack-zip
+pixi run experiment run check-wiring
+pixi run experiment run automated --driver scripted --task all --repetitions 1 --output-dir results/contributor-demo --pack-zip
 pixi run experiment score show results/contributor-demo
-pixi run experiment score eval results/contributor-demo
+pixi run experiment score rescore results/contributor-demo
 pixi run experiment score determinism analysis-de9im-001 --artifacts-dir results/contributor-demo/cell-A-analysis-de9im-001-r1
 ```
 
@@ -133,12 +133,12 @@ experiment or a human baseline. The bundled scripted plans cover only the three
 existing pilot task IDs: adding a task also requires adding and testing scripted
 plans before `--task all --driver scripted` can run it. Select a subset with
 `--task analysis-de9im-001` or comma-separated IDs; use `run mcp` or
-`run codegen` instead of `run all` for a single approach. Run output and the
+`run codegen` instead of `run automated` for a single approach. Run output and the
 optional ZIP are written under `results/`, which is ignored by Git. Use a fresh
 output directory for each run.
 
 The determinism command evaluates already-produced artifacts three times; it
-doesn't execute a trial. `score eval` re-scores a run directory or archive.
+doesn't execute a trial. `score rescore` re-scores a run directory or archive.
 Consult `pixi run experiment --help` and subcommand `--help` for all options.
 
 For an authorized live run, configure a suitable model service in

@@ -39,7 +39,7 @@ class RunSpec(BaseModel):
     repetitions: int = Field(default=1, ge=1)
 
 
-class CellRequest(BaseModel):
+class TrialRequest(BaseModel):
     """Inputs for one trial, including its legacy ``cell`` artifact path."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -62,10 +62,6 @@ class CellRequest(BaseModel):
     cache_stats: CacheStats | None = None
     enforce: str = "semantic_repair"
     repetition: int = Field(default=1, ge=1)
-
-
-# The legacy class and field names remain readable for callers and stored payloads.
-TrialRequest = CellRequest
 
 
 class ChatGateway(Protocol):

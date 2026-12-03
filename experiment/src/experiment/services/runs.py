@@ -38,13 +38,12 @@ from experiment.services.run_support.trial_workflow import TrialEconomics
 from experiment.services.run_support.trial_workflow import run_trial as execute_trial
 from experiment.services.runners import ollama as drivers
 from experiment.services.runners import scripted
-from experiment.services.runners.ports import CellRequest, RunSpec, TrialRequest
+from experiment.services.runners.ports import RunSpec, TrialRequest
 from experiment.services.scoring import score_cell
 
 __all__ = [
     "TASK_ROOT",
     "default_task_root",
-    "CellRequest",
     "TrialRequest",
     "RunSpec",
     "RunSpecError",
@@ -54,7 +53,6 @@ __all__ = [
     "model_label",
     "parse_run_spec",
     "resolve_output_dir",
-    "run_cell",
     "run_trial",
     "run_experiment",
 ]
@@ -84,7 +82,7 @@ class _TrialOperations:
 
         return time.time()
 
-    def driver(self, request: CellRequest):
+    def driver(self, request: TrialRequest):
         return _DRIVER_DISPATCH.get((request.driver, request.arm))
 
     def append_transcript(self, cell: Path, record: dict[str, Any]) -> None:
@@ -109,12 +107,8 @@ class _TrialOperations:
         return model_label(driver, model)
 
 
-def run_cell(req: CellRequest) -> dict[str, Any]:
+def run_trial(req: TrialRequest) -> dict[str, Any]:
     return execute_trial(req, _TrialOperations())
-
-
-# Existing callers and integrations may continue using ``run_cell``.
-run_trial = run_cell
 
 
 def _resolve_run_digest(spec: RunSpec) -> str | None:
@@ -155,8 +149,8 @@ class _DefaultRunOperations:
     def append_transcript(self, cell: Path, record: dict[str, Any]) -> None:
         append_transcript(cell, record)
 
-    def execute_cell(self, request: CellRequest) -> dict[str, Any]:
-        return run_cell(request)
+    def execute_cell(self, request: TrialRequest) -> dict[str, Any]:
+        return run_trial(request)
 
     def run_trial(self, path: Path, entry: Task, paradigm: str, rep: int) -> dict[str, Any]:
         selection = CellSelection(task_path=path, task=entry, arm=paradigm, repetition=rep)

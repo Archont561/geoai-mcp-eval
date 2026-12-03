@@ -132,14 +132,6 @@ Feature: Experiment runs, oracle rescoring, token budgets, and caching
       And the explanation says the token budget must be positive
       And no output folder is created
 
-  Rule: Earlier token-budget settings remain compatible
-
-    Scenario: Current and earlier token-budget options reject the same invalid value
-      Given a fresh experiment output folder
-      When I request invalid trial budgets using the current and earlier options
-      Then both options report the same invalid-budget explanation
-      And no output folder is created
-
   Rule: Model runs record token usage, enforce token budgets, and reuse cached responses
 
     Scenario: Model token counts are recorded in the transcript and run records
@@ -173,10 +165,18 @@ Feature: Experiment runs, oracle rescoring, token budgets, and caching
       When I run two trials of the same cached condition and a third with caching bypassed
       Then the endpoint answered 2 requests with cache reuse false, true, false
 
-  Rule: Current and earlier trial interfaces remain compatible
+  Rule: Removed command and budget spellings are rejected
 
-    Scenario: Earlier trial commands and budget settings produce the same result
-      Given current and earlier trial interfaces with equivalent settings
-      When the researcher runs both command and budget spellings
-      Then both trial commands select the same trial
-      And both valid budget options produce the same scored outcome
+    Scenario Outline: Earlier spellings do not invoke an action
+      Given a fresh experiment output folder
+      When I invoke the removed spelling "<command>"
+      Then the action exits with status 2
+
+      Examples:
+        | command                                   |
+        | run all                                   |
+        | run smoke                                 |
+        | run cell                                  |
+        | score eval                                |
+        | run codegen --max-cell-tokens 100         |
+        | run trial --task-id example --use-cache   |

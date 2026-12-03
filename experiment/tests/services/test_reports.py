@@ -9,7 +9,6 @@ from pydantic import ValidationError
 
 from experiment.services.reports import (
     ArchiveOverview,
-    CellSummary,
     CheckView,
     CompletenessReport,
     RunSummary,
@@ -27,7 +26,7 @@ from experiment.services.reports import (
 def test_typed_service_report_dtos_roundtrip_and_strict_validation(
     run_id: str, passed: bool, duration: float
 ) -> None:
-    assert TrialSummary is CellSummary
+    assert TrialSummary.__name__ == "TrialSummary"
     cell = TrialSummary(
         task="t1",
         arm="A",

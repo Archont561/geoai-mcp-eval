@@ -34,12 +34,12 @@ class CliDefaults:
         enforced = {**run, "enforce": cfg.experiment.default_enforce.value}
         return {
             "tasks": {name: {"root": self.task_root} for name in ("ls", "show", "validate")},
-            "score": {name: {"root": self.task_root} for name in ("eval", "determinism")},
+            "score": {name: {"root": self.task_root} for name in ("rescore", "determinism")},
             "run": {
                 "mcp": enforced.copy(),
-                "all": enforced.copy(),
+                "automated": enforced.copy(),
                 "codegen": run,
-                "smoke": {"root": self.run_task_root},
+                "check-wiring": {"root": self.run_task_root},
             },
             "archive": {
                 "pack": {

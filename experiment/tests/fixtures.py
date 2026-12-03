@@ -42,7 +42,7 @@ from experiment.domain.task import Task
 from experiment.services import archive as archive_service
 from experiment.services import runs
 from experiment.services.backend_check import BackendCheckConfig
-from experiment.services.runners.ports import CellRequest
+from experiment.services.runners.ports import TrialRequest
 
 VALID_SHA = "a" * 64
 
@@ -294,11 +294,11 @@ def de9im_fixture(de9im_task_path: Path, de9im_task: Task) -> dict[str, Any]:
 
 
 @pytest.fixture
-def sample_cell_request(tmp_path: Path, de9im_task_path: Path, de9im_task: Task) -> CellRequest:
-    """Baseline ``CellRequest`` for ``analysis-de9im-001`` arm A in ``tmp_path``."""
+def sample_cell_request(tmp_path: Path, de9im_task_path: Path, de9im_task: Task) -> TrialRequest:
+    """Baseline ``TrialRequest`` for ``analysis-de9im-001`` arm A in ``tmp_path``."""
     cell = tmp_path / "cell-A"
     cell.mkdir(parents=True, exist_ok=True)
-    return CellRequest(
+    return TrialRequest(
         task_path=de9im_task_path,
         task=de9im_task,
         arm="A",

@@ -19,6 +19,11 @@ Feature: Integrity of experiment run archives
       When the researcher allows incomplete evidence
       Then the incomplete archive remains inspectable
 
+    Scenario: The task runner invokes the current trial command
+      Given the trial task has no task identifier
+      When the researcher invokes the trial task through the task runner
+      Then the trial command requests its required task identifier
+
     Scenario: A workflow summary can be produced through the task runner
       Given harvest environment details for a workflow run
       When the researcher produces the workflow summary through the task runner

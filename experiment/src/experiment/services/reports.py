@@ -55,7 +55,7 @@ class CheckView(BaseModel):
         )
 
 
-class CellSummary(BaseModel):
+class TrialSummary(BaseModel):
     """Typed summary of one executed or rescored trial."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -92,7 +92,7 @@ class CellSummary(BaseModel):
         return payload
 
     @classmethod
-    def from_mapping(cls, raw: Mapping[str, Any]) -> CellSummary:
+    def from_mapping(cls, raw: Mapping[str, Any]) -> TrialSummary:
         raw_checks = raw.get("checks") or ()
         checks = tuple(CheckView.from_mapping(c) for c in raw_checks if isinstance(c, Mapping))
         task = str(raw.get("task", ""))
@@ -121,10 +121,6 @@ class CellSummary(BaseModel):
         )
 
 
-# Preserve the historic class while exposing the study terminology.
-TrialSummary = CellSummary
-
-
 class RunSummary(BaseModel):
     """Typed summary of an experiment run (live, scripted, rescored, or loaded from archive)."""
 
@@ -135,7 +131,7 @@ class RunSummary(BaseModel):
     driver: str
     model: str
     generated_at: str
-    cells: tuple[CellSummary, ...]
+    cells: tuple[TrialSummary, ...]
     passed: int
     total: int
     backend_id: str | None = None
@@ -171,7 +167,7 @@ class RunSummary(BaseModel):
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any]) -> RunSummary:
         raw_cells = raw.get("cells") or ()
-        cells = tuple(CellSummary.from_mapping(c) for c in raw_cells if isinstance(c, Mapping))
+        cells = tuple(TrialSummary.from_mapping(c) for c in raw_cells if isinstance(c, Mapping))
         default_passed = sum(1 for cell in cells if cell.oracle_passed)
         passed = int(raw.get("passed", default_passed))
         total = int(raw.get("total", len(cells)))

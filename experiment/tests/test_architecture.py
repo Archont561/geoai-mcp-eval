@@ -1211,6 +1211,8 @@ def test_experiment_tasknest_manifest_registers_workflow_tasks() -> None:
     tasks = manifest["tool"]["tasknest"]["tasks"]
     for task in tasks.values():
         assert task["cmd"][:3] == ["python", "-m", "experiment"]
+    assert tasks["trial"]["cmd"] == ["python", "-m", "experiment", "run", "trial"]
+    assert "run" not in tasks
     assert not (REPO_ROOT / "experiment/run_cli.py").exists()
 
     tools_dir = REPO_ROOT / "tools"
@@ -1223,7 +1225,7 @@ def test_experiment_tasknest_manifest_registers_workflow_tasks() -> None:
     expected = {
         "experiment.preflight",
         "experiment.model",
-        "experiment.run",
+        "experiment.trial",
         "experiment.harvest",
         "experiment.summary",
         "experiment.prune-ci",

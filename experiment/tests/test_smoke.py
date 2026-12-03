@@ -17,11 +17,11 @@ def test_package_imports() -> None:
     assert callable(task_repository.load_task)
     assert callable(task_suite.validate_suite)
     assert callable(mcp_client.list_tools)
-    assert callable(runs.run_cell)
+    assert callable(runs.run_trial)
     assert callable(runs.run_experiment)
     assert callable(scoring.score_cell)
     assert callable(runners.ollama_arm_a)
     assert callable(runners.scripted_arm_a)
-    assert runners.CellRequest is not None
+    assert runners.TrialRequest is not None
     assert runners.HarnessPorts is not None
     assert callable(harness_io.run_python_sandboxed)

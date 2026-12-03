@@ -46,14 +46,14 @@ cmd = ["python", "-m", "experiment", "env", "model"]
 description = "Start Ollama, pull the pinned model, and record its digest."
 marks = ["ci", "workflow", "setup"]
 
-[tool.tasknest.tasks.run]
-cmd = ["python", "-m", "experiment", "run", "cell"]
-description = "Run one experiment cell (arm, task, repetition)."
+[tool.tasknest.tasks.trial]
+cmd = ["python", "-m", "experiment", "run", "trial"]
+description = "Run one experiment trial (arm, task, repetition)."
 marks = ["ci", "workflow"]
 
 [tool.tasknest.tasks.harvest]
 cmd = ["python", "-m", "experiment", "archive", "pack"]
-description = "Merge cell outputs, run the oracle gate, assert completeness, and pack RunArchive zip."
+description = "Merge trial outputs, run the oracle gate, assert completeness, and pack RunArchive zip."
 marks = ["ci", "workflow"]
 
 [tool.tasknest.tasks.summary]
