@@ -540,6 +540,25 @@ def session_store():
     plugin._LAST["session"] = None
 
 
+@pytest.fixture
+def make_host(monkeypatch: pytest.MonkeyPatch):
+    """Install fresh project, canvas and optional history doubles for each call."""
+
+    def make(
+        *, read_signal: str | None = "readProject", canvas: bool = True, history: bool = True
+    ) -> dict[str, Any]:
+        project = FakeProject(read_signal)
+        map_canvas = FakeCanvas() if canvas else None
+        registry = FakeHistoryRegistry() if history else None
+        canvas_provider = (lambda: map_canvas) if canvas else None
+        install_host(
+            monkeypatch, project=project, canvas=canvas_provider, history_registry=registry
+        )
+        return {"project": project, "canvas": map_canvas, "history": registry}
+
+    return make
+
+
 @pytest.fixture()
 def task_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A throwaway task suite, also exported as $EXPERIMENT_TASK_DIR.
@@ -592,9 +611,15 @@ def loaded_plugin(session_store) -> PluginHandle:
 @pytest.fixture()
 def active_session(loaded_plugin: PluginHandle, task_suite: Path) -> dict[str, Any]:
     """A plugin with one running session, as a scenario would find it."""
-    loaded_plugin.call("start_session", task_id=DEMO_TASK_ID, base_dir=str(task_suite))
+    reply = loaded_plugin.call("start_session", task_id=DEMO_TASK_ID, base_dir=str(task_suite))
     recorder = plugin._ACTIVE["session"]
-    return {"handle": loaded_plugin, "recorder": recorder, "output_dir": recorder.output_dir}
+    assert recorder is not None, reply
+    return {
+        "handle": loaded_plugin,
+        "recorder": recorder,
+        "output_dir": recorder.output_dir,
+        "reply": reply,
+    }
 
 
 @pytest.fixture()

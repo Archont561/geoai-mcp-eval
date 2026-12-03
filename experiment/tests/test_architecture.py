@@ -1264,10 +1264,17 @@ def test_release_artifacts_require_matching_checksums(tmp_path: Path) -> None:
         _check_sums(tmp_path, [artifact])
 
 
-def test_release_leaves_draft_if_tag_points_to_wrong_commit(monkeypatch: object) -> None:
+@pytest.fixture
+def tasknest_context():
+    """Fresh command context for release-tool tests."""
     from unittest.mock import Mock
 
-    import pytest
+    return Mock()
+
+
+def test_release_leaves_draft_if_tag_points_to_wrong_commit(
+    monkeypatch: object, tasknest_context
+) -> None:
 
     from tools import publish_release
 
@@ -1275,10 +1282,9 @@ def test_release_leaves_draft_if_tag_points_to_wrong_commit(monkeypatch: object)
     monkeypatch.setattr(
         publish_release, "_run", lambda *args: "" if "ls-remote" in args else "wrong-commit"
     )
-    ctx = Mock()
     with pytest.raises(ValueError, match="remains a draft"):
-        publish_release._create_draft(ctx, "0.1", "expected-commit", [], "notes")
-    assert ctx.run.call_count == 2
+        publish_release._create_draft(tasknest_context, "0.1", "expected-commit", [], "notes")
+    assert tasknest_context.run.call_count == 2
 
 
 def test_release_tools_are_discoverable_without_pythonpath() -> None:
@@ -1310,10 +1316,9 @@ def test_release_versions_are_synchronized() -> None:
     assert plugin_version == experiment_version
 
 
-def test_existing_release_tag_must_target_the_built_commit(monkeypatch: object) -> None:
-    from unittest.mock import Mock
-
-    import pytest
+def test_existing_release_tag_must_target_the_built_commit(
+    monkeypatch: object, tasknest_context
+) -> None:
 
     from tools import publish_release
 
@@ -1321,15 +1326,14 @@ def test_existing_release_tag_must_target_the_built_commit(monkeypatch: object) 
     monkeypatch.setattr(
         publish_release, "_run", lambda *args: "tag present" if "ls-remote" in args else "other"
     )
-    ctx = Mock()
     with pytest.raises(ValueError, match="does not point to the built commit"):
-        publish_release._create_tag(ctx, "v0.1.0", "expected")
-    ctx.run.assert_not_called()
+        publish_release._create_tag(tasknest_context, "v0.1.0", "expected")
+    tasknest_context.run.assert_not_called()
     monkeypatch.setattr(
         publish_release, "_run", lambda *args: "tag present" if "ls-remote" in args else "expected"
     )
-    publish_release._create_tag(ctx, "v0.1.0", "expected")
-    ctx.run.assert_not_called()
+    publish_release._create_tag(tasknest_context, "v0.1.0", "expected")
+    tasknest_context.run.assert_not_called()
 
 
 def test_generated_readmes_match_their_templates() -> None:
