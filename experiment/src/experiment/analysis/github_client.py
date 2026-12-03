@@ -23,8 +23,9 @@ import httpx
 from github import Auth, Github, GithubException
 from pydantic import BaseModel, ConfigDict
 
-from experiment.adapters import paths, run_store
-from experiment.adapters.run_archive import ArchiveIntegrityError, RunArchive
+from experiment.adapters import paths
+from experiment.adapters.storage import run_store
+from experiment.adapters.storage.run_archive import ArchiveIntegrityError, RunArchive
 from experiment.analysis.dataset import RunDataset
 
 DEFAULT_WORKFLOW = "experiment.yml"

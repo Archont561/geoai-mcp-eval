@@ -9,7 +9,7 @@ import respx
 from fakes import _wrap_in_outer_artifact_zip
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from experiment.adapters.run_archive import RunArchive
+from experiment.adapters.storage.run_archive import RunArchive
 from experiment.analysis import (
     ASSERTION_COLUMNS,
     CELL_SUMMARY_COLUMNS,

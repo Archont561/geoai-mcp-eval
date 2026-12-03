@@ -7,7 +7,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from experiment.adapters import paths
-from experiment.adapters.task_repository import discover_task_ids
+from experiment.adapters.tasks.task_repository import discover_task_ids
 
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])

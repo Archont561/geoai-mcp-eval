@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from pytest_bdd import given, parsers, then, when
 
-from experiment.adapters.task_suite import validate_suite
+from experiment.adapters.tasks.task_suite import validate_suite
 
 
 def _damage_group_0(suite: Path, path: Path, task: dict, problem: str) -> tuple:
@@ -155,7 +155,11 @@ def task_collection_with_unreadable_sibling(tmp_path: Path, sample_task_document
 
 @when("the researcher looks up the valid task")
 def look_up_intact_task(lookup_suite: dict) -> None:
-    from experiment.adapters.task_repository import discover_task_files, find_task, find_task_file
+    from experiment.adapters.tasks.task_repository import (
+        discover_task_files,
+        find_task,
+        find_task_file,
+    )
 
     root = lookup_suite["root"]
     lookup_suite["path"] = find_task_file(root, "lookup-task")
@@ -178,7 +182,7 @@ def both_task_documents_discovered(lookup_suite: dict) -> None:
 def load_complete_collection(lookup_suite: dict) -> None:
     import pytest
 
-    from experiment.adapters.task_repository import TaskLoadError, load_suite
+    from experiment.adapters.tasks.task_repository import TaskLoadError, load_suite
 
     with pytest.raises(TaskLoadError) as error:
         load_suite(lookup_suite["root"])
@@ -194,7 +198,7 @@ def unreadable_task_identified(lookup_suite: dict) -> None:
 def look_up_absent_task(lookup_suite: dict) -> None:
     import pytest
 
-    from experiment.adapters.task_repository import TaskNotFoundError, find_task_file
+    from experiment.adapters.tasks.task_repository import TaskNotFoundError, find_task_file
 
     with pytest.raises(TaskNotFoundError) as error:
         find_task_file(lookup_suite["root"], "missing-task")
@@ -217,7 +221,8 @@ def published_pilot_tasks(pilot_task_paths: dict[str, Path]) -> dict:
 
 @when("the researcher prepares their expected result files")
 def prepare_pilot_result_names(pilot_result_files: dict) -> None:
-    from experiment.adapters import harness_io, task_repository
+    from experiment.adapters.runtime import harness_io
+    from experiment.adapters.tasks import task_repository
 
     pilot_result_files["names"] = {
         (task := task_repository.load_task(path)).id: harness_io.deliverable_name(task)

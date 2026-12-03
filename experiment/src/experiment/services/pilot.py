@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from experiment import oracle
-from experiment.adapters import paths, task_repository, task_suite
+from experiment.adapters import paths
+from experiment.adapters.tasks import task_repository, task_suite
 
 TaskNotFoundError = task_repository.TaskNotFoundError
 

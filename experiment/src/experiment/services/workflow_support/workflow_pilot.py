@@ -7,10 +7,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from experiment.adapters import backends, paths, run_store
-from experiment.adapters import ollama as ollama_adapter
-from experiment.adapters.harness_io import append_transcript
-from experiment.adapters.task_repository import find_task_file, load_task
+from experiment.adapters import paths
+from experiment.adapters.providers import backends
+from experiment.adapters.providers import ollama as ollama_adapter
+from experiment.adapters.runtime.harness_io import append_transcript
+from experiment.adapters.storage import run_store
+from experiment.adapters.tasks.task_repository import find_task_file, load_task
 from experiment.domain.run import Arm, Driver
 from experiment.services import runs as runs_service
 from experiment.services.runners.ports import TrialRequest

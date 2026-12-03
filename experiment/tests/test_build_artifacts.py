@@ -38,18 +38,25 @@ def _candidate(tmp_path: Path) -> tuple[Path, Path]:
         plugin_zip.writestr("experiment_plugin/metadata.txt", "version=2.0\n")
         plugin_zip.writestr("experiment_plugin/_vendor/qgis_sdk/__init__.py", "")
         for name in (
-            "session.py",
-            "review.py",
-            "session_support/__init__.py",
-            "session_support/_session_io.py",
-            "session_support/_session_ports.py",
-            "session_support/_state.py",
-            "session_support/_tasks.py",
-            "session_support/_versions.py",
-            "review_support/__init__.py",
-            "review_support/_processing_log.py",
-            "review_support/_review_cli.py",
-            "review_support/_review_merge.py",
+            "_io.py",
+            "observation/__init__.py",
+            "observation/host_observation.py",
+            "observation/metrics.py",
+            "ui/__init__.py",
+            "ui/panel.py",
+            "review/__main__.py",
+            "session/_session.py",
+            "review/_review.py",
+            "session/__init__.py",
+            "session/_session_io.py",
+            "session/_session_ports.py",
+            "session/_state.py",
+            "session/_tasks.py",
+            "session/_versions.py",
+            "review/__init__.py",
+            "review/_processing_log.py",
+            "review/_review_cli.py",
+            "review/_review_merge.py",
         ):
             plugin_zip.writestr(f"experiment_plugin/{name}", "")
     return root, output

@@ -9,7 +9,7 @@ import pandas as pd
 import pandera.pandas as pa
 from pandera.typing import Series
 
-from experiment.adapters.run_archive import LazyTrialHandle, RunArchive
+from experiment.adapters.storage.run_archive import LazyTrialHandle, RunArchive
 from experiment.analysis.predicates import load_predicates
 from experiment.domain.run import ExperimentRun, TrialKey, TrialMeasurement, TrialRecord
 

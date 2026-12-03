@@ -17,7 +17,8 @@ from plugin_harness import (
 )
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from experiment_plugin import plugin, review
+from experiment_plugin import plugin
+from experiment_plugin.review import _review as review
 
 FEATURE_DIR = Path(__file__).resolve().parent.parent / "features"
 
@@ -537,7 +538,7 @@ def terminal_rejects_invalid_review(cli_error: int) -> None:
 
 @when("the reviewer requests a terminal review of that location", target_fixture="missing_review")
 def review_missing_session(missing_session: Path, capsys) -> tuple[int, str]:
-    from experiment_plugin.review_support import _review_cli
+    from experiment_plugin.review import _review_cli
 
     args = [str(missing_session)]
     assert _review_cli.build_parser().parse_args(args).session_dir == str(missing_session)

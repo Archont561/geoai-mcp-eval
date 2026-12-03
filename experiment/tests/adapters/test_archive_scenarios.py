@@ -7,7 +7,7 @@ import pytest
 from pytest_bdd import given, scenarios, then, when
 from typer.testing import CliRunner
 
-from experiment.adapters.run_archive import ArchiveIntegrityError, RunArchive
+from experiment.adapters.storage.run_archive import ArchiveIntegrityError, RunArchive
 from experiment.domain.run import (
     EnforcementLevel,
     EnvironmentPin,

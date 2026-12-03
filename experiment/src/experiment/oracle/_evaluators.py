@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 from shapely.geometry import shape
 
-from experiment.adapters.task_repository import load_task as _load_task
+from experiment.adapters.tasks.task_repository import load_task as _load_task
 
 from ._base import AssertionResult, OracleVerdict, geojson_features, read_json, safe_path
 from ._jenks import jenks_assignments

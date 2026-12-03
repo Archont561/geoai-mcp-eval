@@ -22,14 +22,14 @@ def codegen_run() -> dict:
 
 
 def set_codegen_reply(monkeypatch: pytest.MonkeyPatch, content: str) -> None:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     reply = {"choices": [{"message": {"role": "assistant", "content": content}}]}
     monkeypatch.setattr(backends, "chat_completions", MagicMock(return_value=reply))
 
 
 def _unavailable_pilot_model(monkeypatch: pytest.MonkeyPatch, *, fails: bool) -> dict:
-    from experiment.adapters import ollama
+    from experiment.adapters.providers import ollama
 
     digests = iter(["unknown", "sha256:pulled999"])
     pulled = []
@@ -176,7 +176,7 @@ def typed_result_saved(fake_cell_workspace: MagicMock) -> None:
 def budget_model_responses(
     monkeypatch: pytest.MonkeyPatch, de9im_fixture: dict, tmp_path: Path
 ) -> dict:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     arguments = json.dumps({"geojson": de9im_fixture, "property": "ISO_A3", "equals": "POL"})
     first = {
@@ -240,7 +240,7 @@ def typed_integration_result(budget_run: dict, sample_cell_request: CellRequest)
     target_fixture="unavailable_tool_run",
 )
 def model_requests_unavailable_tool(monkeypatch: pytest.MonkeyPatch) -> dict:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     tool_reply = {
         "choices": [
@@ -413,7 +413,7 @@ def model_response_reused(repeated_request: CellRequest, fake_chat_gateway: Magi
 def model_response_with_cache(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, de9im_task_path: Path, de9im_task
 ) -> dict:
-    from experiment.adapters import _ollama_chat, backends
+    from experiment.adapters.providers import _ollama_chat, backends
 
     code = "import json\nprint(json.dumps({'relation': 'touches', 'de9im': 'FF2F11212'}))\n"
     fake_chat = MagicMock(
@@ -500,7 +500,7 @@ def only_matching_identity_reused(identity_cache: dict) -> None:
 def failed_model_service(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sample_cell_request: CellRequest
 ) -> dict:
-    from experiment.adapters import _ollama_chat, backends
+    from experiment.adapters.providers import _ollama_chat, backends
 
     monkeypatch.setattr(
         _ollama_chat,
@@ -532,7 +532,7 @@ def run_failed_cached_cell(failed_cached_cell: dict) -> None:
 
 @then("the trial fails and the response cache stays empty")
 def failed_response_not_cached(failed_cached_cell: dict) -> None:
-    from experiment.adapters.llm_cache import CompletionCache
+    from experiment.adapters.storage.llm_cache import CompletionCache
 
     result = failed_cached_cell["result"]
     assert result["status"] == "error" and result["cache_hit"] is False
@@ -584,7 +584,7 @@ def scripted_boundary(tmp_path: Path) -> dict:
 
 @when("the researcher completes that scripted run")
 def complete_scripted_boundary(scripted_boundary_run: dict) -> None:
-    from experiment.adapters import harness_io
+    from experiment.adapters.runtime import harness_io
     from experiment.services import runs
 
     scripted_boundary_run["summary"] = runs.run_experiment(
@@ -689,7 +689,7 @@ def geographic_sandbox_input(tmp_path: Path) -> Path:
 
 @when("the researcher runs that script in isolation", target_fixture="isolated_result")
 def isolated_script(sandbox_input: Path):
-    from experiment.adapters import harness_io
+    from experiment.adapters.runtime import harness_io
 
     script = (
         "import json, os\n"
@@ -727,7 +727,7 @@ def sandbox_cleanup(isolated_result, sandbox_input: Path) -> None:
     target_fixture="geographic_result",
 )
 def isolated_geographic_libraries():
-    from experiment.adapters import harness_io
+    from experiment.adapters.runtime import harness_io
 
     pytest.importorskip("geopandas")
     pytest.importorskip("pyproj")

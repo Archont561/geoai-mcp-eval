@@ -10,8 +10,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from experiment import oracle
-from experiment.adapters import run_store
-from experiment.adapters.task_repository import load_task
+from experiment.adapters.storage import run_store
+from experiment.adapters.tasks.task_repository import load_task
 from experiment.domain.run import (
     AssertionResult,
     CostAndProcessMetrics,

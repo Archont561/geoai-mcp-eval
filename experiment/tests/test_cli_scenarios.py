@@ -69,7 +69,7 @@ _PYQGIS_AVAILABLE = {
 
 
 def _stub_arm_b_chat(monkeypatch: pytest.MonkeyPatch, usage: dict | None) -> None:
-    from experiment.adapters import _ollama_chat
+    from experiment.adapters.providers import _ollama_chat
 
     code = "import json\nprint(json.dumps({'relation': 'touches', 'de9im': 'FF2F11212'}))\n"
     payload: dict = {
@@ -100,8 +100,8 @@ for _feature in (
 def setup_workflow_preflight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, invalid: bool
 ) -> dict:
-    from experiment.adapters import subprocess_runner
-    from experiment.adapters.task_suite import ValidationIssue, ValidationReport
+    from experiment.adapters.runtime import subprocess_runner
+    from experiment.adapters.tasks.task_suite import ValidationIssue, ValidationReport
     from experiment.services import tasks, workflow
 
     (tmp_path / "pixi.lock").write_text("lock-bytes", encoding="utf-8")
@@ -647,7 +647,7 @@ def archive_and_folder_scores_pass(scored_run: dict) -> None:
     assert all(result["exit_code"] == 0 for result in results), results
     assert all("analysis-de9im-001" in result["output"] for result in results[:2])
     assert json.loads(results[2]["stdout"])["passed"] == 1
-    from experiment.adapters.run_archive import RunArchive
+    from experiment.adapters.storage.run_archive import RunArchive
 
     inspected = run_cli(CliRunner(), f"archive inspect {scored_run['archive']}")
     assert inspected["exit_code"] == 0 and "syntactic" in inspected["output"]
@@ -999,7 +999,7 @@ def run_records_aborted(output: Path, aborted: int, tot: int) -> None:
     target_fixture="cache_probe",
 )
 def simulated_endpoint_counting(monkeypatch: pytest.MonkeyPatch, digest: str) -> dict:
-    from experiment.adapters import _ollama_chat, backends
+    from experiment.adapters.providers import _ollama_chat, backends
 
     state = {"calls": 0, "digest": digest}
     code = "import json\nprint(json.dumps({'relation': 'touches', 'de9im': 'FF2F11212'}))\n"
@@ -1054,7 +1054,7 @@ def slow_preparation_command() -> list[str]:
     target_fixture="timeouts",
 )
 def run_slow_command(slow_command: list[str]) -> list[str]:
-    from experiment.adapters import subprocess_runner
+    from experiment.adapters.runtime import subprocess_runner
 
     messages = []
     for run in (subprocess_runner.run_command, subprocess_runner.run_passthrough):
@@ -1082,7 +1082,7 @@ def preparation_command_with_status(status: int) -> dict:
 
 @when("the workflow runs the command in both output modes")
 def run_preparation_command(preparation_command: dict, tmp_path: Path) -> None:
-    from experiment.adapters import subprocess_runner
+    from experiment.adapters.runtime import subprocess_runner
 
     status, message = preparation_command["status"], preparation_command["message"]
     command = [sys.executable, "-c", f"import sys; print({message!r}); sys.exit({status})"]
@@ -1108,7 +1108,7 @@ def available_and_unavailable_tools(tmp_path: Path) -> dict:
 
 @when("the researcher checks both tool versions")
 def check_preparation_tool_versions(preparation_tools: dict) -> None:
-    from experiment.adapters import subprocess_runner
+    from experiment.adapters.runtime import subprocess_runner
 
     root = preparation_tools["root"]
     preparation_tools["available"] = subprocess_runner.soft_version(
@@ -1169,7 +1169,8 @@ def preflight_invalid_explained(preflight_workflow: dict) -> None:
 
 @given("a reachable model service for workflow preparation", target_fixture="workflow_model")
 def available_workflow_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    from experiment.adapters import ollama, subprocess_runner
+    from experiment.adapters.providers import ollama
+    from experiment.adapters.runtime import subprocess_runner
     from experiment.services import workflow
 
     monkeypatch.setattr(workflow, "find_repo_root", lambda: tmp_path)
@@ -1204,7 +1205,8 @@ def model_preparation_saved(workflow_model: Path, result: dict) -> None:
 
 @given("a prepared model service and an isolated workflow", target_fixture="workflow_runtime")
 def prepared_workflow_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
-    from experiment.adapters import ollama, subprocess_runner
+    from experiment.adapters.providers import ollama
+    from experiment.adapters.runtime import subprocess_runner
     from experiment.services import workflow
 
     monkeypatch.setattr(workflow, "find_repo_root", lambda: tmp_path)
@@ -1328,7 +1330,7 @@ def legacy_settings_are_used(workflow_settings: dict) -> None:
 
 @given("a completed trial with no result to grade", target_fixture="empty_trial_harvest")
 def completed_trial_without_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    from experiment.adapters import subprocess_runner
+    from experiment.adapters.runtime import subprocess_runner
     from experiment.services import workflow
 
     monkeypatch.setattr(workflow, "find_repo_root", lambda: tmp_path)

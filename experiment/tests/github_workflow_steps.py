@@ -7,8 +7,8 @@ import pytest
 from pytest_bdd import given, then, when
 from typer.testing import CliRunner
 
-from experiment.adapters import subprocess_runner
 from experiment.adapters.github_workflow import GitHubWorkflowAdapter
+from experiment.adapters.runtime import subprocess_runner
 from experiment.cli import app
 from experiment.services import backend_check, workflow
 from experiment.services.workflow_support import workflow_summary

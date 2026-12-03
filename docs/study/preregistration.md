@@ -227,7 +227,7 @@ reference in the same run: TSR `0/6`, MPS `0.0000`, silent-invalid `2/6` on
 ## Addendum — arm B sandbox isolation & PROJ/GDAL data paths (pre-freeze, 2026-11-25)
 
 Before tagging `v1.0-prereg`, two environment-level harness fixes were applied
-to Arm B's Python execution sandbox (`experiment/src/experiment/adapters/harness_io.py`):
+to Arm B's Python execution sandbox (`experiment/src/experiment/adapters/runtime/harness_io.py`):
 
 1. **Ephemeral temporary working directory (`4f56747`):** Each Arm B script
    now executes inside a fresh `tempfile.TemporaryDirectory(prefix="geoai-sandbox-")`

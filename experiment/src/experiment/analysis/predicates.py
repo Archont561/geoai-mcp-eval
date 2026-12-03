@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from experiment.adapters import paths
-from experiment.adapters.task_repository import load_suite
+from experiment.adapters.tasks.task_repository import load_suite
 
 
 def _validate_assertion_mapping(

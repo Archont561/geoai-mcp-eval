@@ -21,10 +21,10 @@ import httpx
 import pytest
 from pytest_mock import MockerFixture
 
-from experiment.adapters import backends
-from experiment.adapters.backend_probe import HttpBackendProbe
-from experiment.adapters.ssh_tunnel import SshTunnelAdapter
-from experiment.adapters.subprocess_runner import CommandResult
+from experiment.adapters.providers import backends
+from experiment.adapters.providers.backend_probe import HttpBackendProbe
+from experiment.adapters.runtime.ssh_tunnel import SshTunnelAdapter
+from experiment.adapters.runtime.subprocess_runner import CommandResult
 from experiment.domain.prompts import SandboxExecution
 from experiment.services.backend_check import BackendCheckConfig
 from experiment.services.runners.ports import (

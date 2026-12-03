@@ -5,7 +5,7 @@ from __future__ import annotations
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from experiment_plugin import panel
+from experiment_plugin.ui import panel
 
 
 @example(seconds=0)
