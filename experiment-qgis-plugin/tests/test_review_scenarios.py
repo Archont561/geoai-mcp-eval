@@ -38,10 +38,8 @@ scenarios(str(FEATURE_DIR / "post-session-review.feature"))
 
 
 @given("the Experiment Plugin is loaded", target_fixture="loaded")
-def plugin_is_loaded(session_store):
-    handle = PluginHandle()
-    yield handle
-    handle.unload()
+def plugin_is_loaded(loaded_plugin: PluginHandle) -> PluginHandle:
+    return loaded_plugin
 
 
 @given("the pilot task suite is available", target_fixture="suite")
@@ -59,12 +57,10 @@ def pilot_task_suite_is_available(task_suite: Path) -> Path:
 def recorded_take_with_processing(
     loaded: PluginHandle,
     suite: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    make_host,
 ) -> dict:
-    project = FakeProject("layersAdded")
-    canvas = FakeCanvas()
-    history = FakeHistoryRegistry()
-    install_host(monkeypatch, project=project, canvas=lambda: canvas, history_registry=history)
+    host = make_host(read_signal="layersAdded")
+    project, canvas, history = host["project"], host["canvas"], host["history"]
 
     loaded.call("start_session", task_id=DEMO_TASK_ID, base_dir=str(suite))
     recorder = plugin._ACTIVE["session"]
@@ -134,10 +130,9 @@ def reviewed_two_step_trajectory(review_state) -> None:
 def recorded_take_without_processing(
     loaded: PluginHandle,
     suite: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    make_host,
 ) -> dict:
-    project = FakeProject("layersAdded")
-    install_host(monkeypatch, project=project, canvas=None, history_registry=None)
+    project = make_host(read_signal="layersAdded", canvas=False, history=False)["project"]
 
     loaded.call("start_session", task_id=DEMO_TASK_ID, base_dir=str(suite))
     recorder = plugin._ACTIVE["session"]

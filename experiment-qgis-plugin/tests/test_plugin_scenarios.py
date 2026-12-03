@@ -21,7 +21,6 @@ from plugin_harness import (
     DEMO_TASK_ID,
     FakeCanvas,
     FakeFileDialog,
-    FakeHistoryRegistry,
     FakeMessageBox,
     FakeProject,
     FakeTimer,
@@ -46,14 +45,6 @@ FEATURE_DIR = Path(__file__).resolve().parents[1] / "features"
 
 def _start(loaded: PluginHandle, task_id: str, base_dir, **kwargs) -> str:
     return loaded.call("start_session", task_id=task_id, base_dir=str(base_dir), **kwargs)
-
-
-def _panel(loaded: PluginHandle, initial: dict | None = None):
-    dialog = plugin.SessionPanelDialog()
-    dialog.initial = initial or {}
-    dialog.ctx = view_context(loaded)
-    dialog.build()
-    return dialog
 
 
 START = 'I start a session for task "{task_id}"'
@@ -83,10 +74,8 @@ for _feature in (
 
 
 @given("the Experiment Plugin is loaded", target_fixture="loaded")
-def the_plugin_is_loaded(session_store) -> PluginHandle:
-    handle = PluginHandle()
-    yield handle
-    handle.unload()
+def the_plugin_is_loaded(loaded_plugin: PluginHandle) -> PluginHandle:
+    return loaded_plugin
 
 
 # hello.feature — A participant receives a personal greeting
@@ -192,10 +181,8 @@ def the_pilot_task_suite_is_available(pilot_tasks: Path) -> None:
 
 
 @given("the Experiment Plugin is loaded with the pilot suite", target_fixture="loaded")
-def the_plugin_is_loaded_with_pilot_suite(pilot_tasks) -> PluginHandle:
-    handle = PluginHandle()
-    yield handle
-    handle.unload()
+def the_plugin_is_loaded_with_pilot_suite(pilot_tasks, loaded_plugin: PluginHandle) -> PluginHandle:
+    return loaded_plugin
 
 
 @when(
@@ -351,11 +338,8 @@ def the_record_hashes_outputs(running: dict) -> None:
 
 
 @given("a session is active", target_fixture="running")
-def session_active(loaded: PluginHandle, task_suite: Path) -> dict:
-    reply = loaded.call("start_session", task_id=DEMO_TASK_ID, base_dir=str(task_suite))
-    recorder = plugin._ACTIVE["session"]
-    assert recorder is not None, reply
-    return {"recorder": recorder, "output_dir": recorder.output_dir, "reply": reply}
+def session_active(active_session: dict) -> dict:
+    return active_session
 
 
 @then("the record reports missing processing history and pending manual review")
@@ -483,17 +467,8 @@ def two_sessions_are_distinct(two_sessions: list) -> None:
 
 
 @given("a QGIS host with project, canvas, and processing history open", target_fixture="host")
-def host_with_project_canvas_and_processing(monkeypatch: pytest.MonkeyPatch) -> dict:
-    project = FakeProject("readProject")
-    canvas = FakeCanvas()
-    history = FakeHistoryRegistry()
-    install_host(
-        monkeypatch,
-        project=project,
-        canvas=lambda: canvas,
-        history_registry=history,
-    )
-    return {"project": project, "canvas": canvas, "history": history}
+def host_with_project_canvas_and_processing(make_host) -> dict:
+    return make_host()
 
 
 @when("a layer is added, three processing algorithms run, and a note is logged")
@@ -900,8 +875,8 @@ def panel_needs_gui(reply: str) -> None:
 
 
 @when("I open the session panel with no session", target_fixture="panel_state")
-def open_panel_without_session(loaded: PluginHandle, qt) -> dict:
-    return {"dialog": _panel(loaded), "handle": loaded}
+def open_panel_without_session(loaded: PluginHandle, panel) -> dict:
+    return {"dialog": panel(), "handle": loaded}
 
 
 @then(parsers.parse('the panel has a "{first}" tab and a "{second}" tab'))
@@ -932,10 +907,10 @@ def only_start_is_available(panel_state: dict) -> None:
 
 
 @when("I open the session panel", target_fixture="panel_state")
-def open_panel(loaded: PluginHandle, qt, running: dict) -> dict:
+def open_panel(loaded: PluginHandle, panel, running: dict) -> dict:
     recorder = running["recorder"]
     initial = {"started_at": recorder.started_at.isoformat(), "task_id": recorder.task_id}
-    return {"dialog": _panel(loaded, initial), "handle": loaded}
+    return {"dialog": panel(initial), "handle": loaded}
 
 
 @then("the panel shows the session's task in its task field")
@@ -963,9 +938,9 @@ def clock_reads_zero(panel_state: dict) -> None:
     target_fixture="panel_state",
 )
 def start_from_panel_with_participant(
-    loaded: PluginHandle, qt, task_suite, task_id: str, code: str
+    loaded: PluginHandle, panel, task_suite, task_id: str, code: str
 ) -> dict:
-    dialog = _panel(loaded, {"task_id": task_id})
+    dialog = panel({"task_id": task_id})
     dialog._parts["task_edit"].setText(task_id)
     dialog._parts["participant_edit"].setText(code)
     dialog._parts["start_button"].click()
@@ -995,8 +970,8 @@ def stop_button_available(panel_state: dict) -> None:
     parsers.parse('I start a session from the panel for task "{task_id}"'),
     target_fixture="panel_state",
 )
-def start_from_panel(loaded: PluginHandle, qt, task_suite, task_id: str) -> dict:
-    dialog = _panel(loaded, {"task_id": task_id})
+def start_from_panel(loaded: PluginHandle, panel, task_suite, task_id: str) -> dict:
+    dialog = panel({"task_id": task_id})
     dialog._parts["task_edit"].setText(task_id)
     dialog._parts["start_button"].click()
     return {"dialog": dialog, "handle": loaded}
@@ -1342,8 +1317,8 @@ def start_failed(panel_state: dict) -> None:
 
 
 @when("I ask the panel for an unsupported action", target_fixture="panel_reply")
-def request_unknown_panel_action(loaded: PluginHandle, qt) -> str:
-    return dispatch_undeclared(loaded, qt, "no_such_action")
+def request_unknown_panel_action(panel) -> str:
+    return dispatch_undeclared(panel, "no_such_action")
 
 
 @then("the panel explains that the action is unknown")
@@ -1885,14 +1860,9 @@ def session_recovers_or_closes_after_terminal_write_failure(
     parsers.parse("a QGIS host prepared for a publication failure {processing_availability}"),
     target_fixture="host",
 )
-def publication_failure_host(monkeypatch: pytest.MonkeyPatch, processing_availability: str) -> dict:
-    project, canvas = FakeProject(), FakeCanvas()
-    history = (
-        FakeHistoryRegistry() if processing_availability == "with processing history" else None
-    )
+def publication_failure_host(make_host, processing_availability: str) -> dict:
     assert processing_availability in {"with processing history", "without processing history"}
-    install_host(monkeypatch, project=project, canvas=lambda: canvas, history_registry=history)
-    return {"project": project, "canvas": canvas, "history": history}
+    return make_host(history=processing_availability == "with processing history")
 
 
 @when(
@@ -2590,16 +2560,16 @@ def the_plugin_registers_a_surface(surface_id: str) -> None:
 
 
 @given("the panel is open", target_fixture="panel_state")
-def the_panel_is_open(loaded: PluginHandle) -> dict:
-    return {"dialog": _panel(loaded), "handle": loaded}
+def the_panel_is_open(loaded: PluginHandle, panel) -> dict:
+    return {"dialog": panel(), "handle": loaded}
 
 
 @when(
     parsers.parse('I ask the panel to dispatch the undeclared action "{action_id}"'),
     target_fixture="panel_reply",
 )
-def dispatch_undeclared(loaded: PluginHandle, qt, action_id: str) -> str:
-    dialog = _panel(loaded)
+def dispatch_undeclared(panel, action_id: str) -> str:
+    dialog = panel()
     return dialog._call_action(action_id)
 
 

@@ -14,6 +14,7 @@ from plugin_harness import (  # noqa: F401
     copied_pilot_suite,
     fake_qgis_modules,
     loaded_plugin,
+    make_host,
     panel,
     pilot_tasks,
     qt,

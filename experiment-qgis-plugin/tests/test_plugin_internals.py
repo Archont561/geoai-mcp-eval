@@ -74,27 +74,41 @@ def test_format_elapsed_pads_and_clamps(seconds: int) -> None:
     assert hours * 3600 + minutes * 60 + secs == clamped
 
 
+@pytest.fixture
+def resource_parts_factory():
+    """Return fresh session, hooks and SDK context for each Hypothesis example."""
+
+    def make():
+        return MagicMock(name="session"), MagicMock(name="hooks"), MagicMock(name="context")
+
+    return make
+
+
+# The fixture returns a factory; no mutable mock is shared between generated examples.
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_child=st.booleans())
-def test_partial_resource_initialization_closes_injected_hooks(fail_child: bool) -> None:
-    hooks = MagicMock()
-    ctx = MagicMock()
+def test_partial_resource_initialization_closes_injected_hooks(
+    resource_parts_factory, fail_child: bool
+) -> None:
+    sess, hooks, ctx = resource_parts_factory()
     child = ctx.scope.child.return_value
     if fail_child:
         ctx.scope.child.side_effect = RuntimeError("scope failure")
     else:
         child.on_close.side_effect = RuntimeError("scope failure")
     with pytest.raises(RuntimeError, match="scope failure"):
-        plugin._SessionResources(MagicMock(), ctx, hooks)
+        plugin._SessionResources(sess, ctx, hooks)
     assert hooks.close.called
     if not fail_child:
         child.close.assert_called_once()
 
 
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_subscribe=st.booleans())
-def test_injected_subscription_is_retired_after_setup_failure(fail_subscribe: bool) -> None:
-    hooks = MagicMock()
-    sess = MagicMock()
-    ctx = MagicMock()
+def test_injected_subscription_is_retired_after_setup_failure(
+    resource_parts_factory, fail_subscribe: bool
+) -> None:
+    sess, hooks, ctx = resource_parts_factory()
     scope = ctx.scope.child.return_value
     scope.on_close.side_effect = lambda callback: setattr(scope, "callback", callback)
     scope.close.side_effect = lambda: scope.callback()
@@ -118,12 +132,15 @@ def test_injected_subscription_is_retired_after_setup_failure(fail_subscribe: bo
         hooks.close.assert_called_once()
 
 
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_pause=st.booleans())
-def test_scope_cleanup_disconnects_hooks_even_if_pause_fails(fail_pause: bool) -> None:
-    hooks = MagicMock()
+def test_scope_cleanup_disconnects_hooks_even_if_pause_fails(
+    resource_parts_factory, fail_pause: bool
+) -> None:
+    sess, hooks, _ctx = resource_parts_factory()
     if fail_pause:
         hooks.pause.side_effect = RuntimeError("pause failed")
-    resources = plugin._SessionResources(MagicMock(), None, hooks)
+    resources = plugin._SessionResources(sess, None, hooks)
     if fail_pause:
         with pytest.raises(RuntimeError, match="pause failed"):
             resources.close()
@@ -132,11 +149,13 @@ def test_scope_cleanup_disconnects_hooks_even_if_pause_fails(fail_pause: bool) -
     hooks.close.assert_called_once()
 
 
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(operation=st.sampled_from(["ending", "abandonment"]))
-def test_failed_pause_retires_session_and_closes_resources(operation: str) -> None:
-    hooks = MagicMock()
+def test_failed_pause_retires_session_and_closes_resources(
+    resource_parts_factory, operation: str
+) -> None:
+    sess, hooks, _ctx = resource_parts_factory()
     hooks.pause.side_effect = RuntimeError("pause failed")
-    sess = MagicMock()
     resources = plugin._SessionResources(sess, None, hooks)
     plugin._ACTIVE[plugin._K_SESSION] = sess
     plugin._state.RUNTIME[plugin._K_RESOURCES] = resources
@@ -149,13 +168,12 @@ def test_failed_pause_retires_session_and_closes_resources(operation: str) -> No
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(fail_resume=st.booleans())
 def test_resume_failure_after_write_error_retires_session(
-    tmp_path: Path, fail_resume: bool
+    tmp_path: Path, resource_parts_factory, fail_resume: bool
 ) -> None:
-    sess = MagicMock()
+    sess, hooks, _ctx = resource_parts_factory()
     sess.tracker.events_path = tmp_path / "events.jsonl"
     sess.tracker.events_path.write_text("initial\n", encoding="utf-8")
     sess.finish.side_effect = OSError("write failed")
-    hooks = MagicMock()
     if fail_resume:
         hooks.resume.side_effect = RuntimeError("resume failed")
     resources = plugin._SessionResources(sess, None, hooks)
