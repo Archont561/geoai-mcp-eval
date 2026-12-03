@@ -22,9 +22,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from experiment_plugin import _io, _processing_log, _review_cli, _review_merge, metrics, session
-from experiment_plugin._processing_log import clean_text as _clean_text
-from experiment_plugin._review_merge import LogMergeSummary, ReviewActionInput
+from experiment_plugin import _io, metrics, session
+from experiment_plugin.review_support import _processing_log, _review_cli, _review_merge
+from experiment_plugin.review_support._processing_log import clean_text as _clean_text
+from experiment_plugin.review_support._review_merge import LogMergeSummary, ReviewActionInput
 
 REVIEWED_RECORD_FILENAME = "human-reference-record.reviewed.json"
 TRAJECTORY_FILENAME = "human_trajectory.jsonl"

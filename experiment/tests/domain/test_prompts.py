@@ -58,6 +58,7 @@ def test_pure_parsers_extract_stdout_and_python_blocks(
     encoded = json.dumps(payload)
     assert extract_json_block(f"Result: {encoded}") == payload
     assert extract_json_block("not json at all") is None
+    assert extract_json_block(f"```json\n{encoded}\n```\n```json\n{{broken}}\n```") == payload
     assert extract_stdout_json(f"```json\n{encoded}\n```") == payload
     assert extract_stdout_json("not json") is None
     assert extract_python_code_block(f"```{label}\n{code}\n```") == f"{code}\n"

@@ -9,10 +9,11 @@ from pathlib import Path
 from qgis_sdk import QgisSdkPlugin, menu
 from qgis_sdk.core import PluginContext
 
-from experiment_plugin import _state, host_observation, panel
+from experiment_plugin import host_observation, panel
 from experiment_plugin import review as session_review
 from experiment_plugin import session as baseline
-from experiment_plugin._session_ports import ObservationSubscription
+from experiment_plugin.session_support import _state
+from experiment_plugin.session_support._session_ports import ObservationSubscription
 
 # Re-export compatibility helpers expected by tests and callers.
 MAX_EVENTS = host_observation.MAX_EVENTS

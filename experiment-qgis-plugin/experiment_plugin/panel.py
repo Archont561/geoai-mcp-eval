@@ -7,8 +7,8 @@ from pathlib import Path
 
 from qgis_sdk.ui.surfaces import Dialog
 
-from experiment_plugin import _state
 from experiment_plugin import session as baseline
+from experiment_plugin.session_support import _state
 
 _K_STATUS = "status_label"
 _K_ELAPSED = "elapsed_label"

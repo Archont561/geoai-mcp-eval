@@ -41,19 +41,38 @@ def _verify_sdist(sdist: Path, python_version: str) -> None:
             raise ValueError("Source distribution version does not match project metadata")
 
 
+def _required_plugin_files() -> set[str]:
+    """Modules needed by the entry point and the review CLI in the plugin ZIP."""
+    return {
+        "experiment_plugin/__init__.py",
+        "experiment_plugin/plugin.py",
+        "experiment_plugin/session.py",
+        "experiment_plugin/review.py",
+        "experiment_plugin/session_support/__init__.py",
+        "experiment_plugin/session_support/_session_io.py",
+        "experiment_plugin/session_support/_session_ports.py",
+        "experiment_plugin/session_support/_state.py",
+        "experiment_plugin/session_support/_tasks.py",
+        "experiment_plugin/session_support/_versions.py",
+        "experiment_plugin/review_support/__init__.py",
+        "experiment_plugin/review_support/_processing_log.py",
+        "experiment_plugin/review_support/_review_cli.py",
+        "experiment_plugin/review_support/_review_merge.py",
+        "experiment_plugin/metadata.txt",
+        "experiment_plugin/_vendor/qgis_sdk/__init__.py",
+    }
+
+
 def _verify_plugin(plugin: Path, plugin_version: str) -> None:
     with zipfile.ZipFile(plugin) as plugin_zip:
         if plugin_zip.testzip() is not None:
             raise ValueError("Corrupt plugin ZIP")
         names = set(plugin_zip.namelist())
-        required = {
-            "experiment_plugin/__init__.py",
-            "experiment_plugin/plugin.py",
-            "experiment_plugin/metadata.txt",
-            "experiment_plugin/_vendor/qgis_sdk/__init__.py",
-        }
+        required = _required_plugin_files()
         if not required.issubset(names):
-            raise ValueError("Plugin ZIP is missing its entry point, metadata, or SDK runtime")
+            raise ValueError(
+                "Plugin ZIP is missing required plugin modules, metadata, or SDK runtime"
+            )
         metadata = plugin_zip.read("experiment_plugin/metadata.txt").decode().splitlines()
         if f"version={plugin_version}" not in metadata:
             raise ValueError("Plugin version does not match project metadata")
