@@ -578,6 +578,8 @@ BDD_MODULE_COVERAGE = {
     "services/tasks.py": "pilot-suite.feature",
 }
 PLUGIN_BDD_MODULE_COVERAGE = {
+    "runtime/session_lifecycle.py": "human-baseline.feature",
+    "runtime/session_resources.py": "host-observation.feature",
     "review/_review_cli.py": "post-session-review.feature",
     "session/_state.py": "human-baseline.feature",
     "plugin.py": "hello.feature",

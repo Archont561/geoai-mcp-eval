@@ -32,6 +32,12 @@ Feature: The session panel
       And the panel says the session is recording
       And the clock reads zero
 
+    Scenario: Separate panels keep their controls independent when one closes
+      Given two idle session panels are open
+      When the first panel closes and the second starts a session
+      Then the second panel starts its own session
+      And the closed panel does not start another session
+
   Rule: Participants can start, stop, and restart a recording
 
     Scenario: Starting from the panel begins a real recording

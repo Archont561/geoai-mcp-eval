@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from qgis_sdk.ui.surfaces import Dialog
+from qgis_sdk.ui import Button, Component, Custom, Dialog, Form, Panel, Row, Tabs, Text, on
 
 from experiment_plugin.session import _session as baseline
 from experiment_plugin.session import _state
@@ -32,102 +34,14 @@ def format_elapsed(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d}"
 
 
-def _labeled_input(label_text: str, object_name: str, default: str = "") -> tuple[object, object]:
-    from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit
-
-    row = QHBoxLayout()
-    row.addWidget(QLabel(label_text))
-    field = QLineEdit(default)
-    field.setObjectName(object_name)
-    row.addWidget(field)
-    return row, field
-
-
-def _button_row(specs: tuple[tuple[str, str, str], ...]) -> tuple[object, dict[str, object]]:
-    from qgis.PyQt.QtWidgets import QHBoxLayout, QPushButton
-
-    row = QHBoxLayout()
-    buttons: dict[str, object] = {}
-    for key, text, obj_name in specs:
-        btn = QPushButton(text)
-        btn.setObjectName(obj_name)
-        row.addWidget(btn)
-        buttons[key] = btn
-    return row, buttons
-
-
-def _timer_labels() -> tuple[object, object]:
-    from qgis.PyQt.QtWidgets import QLabel
-
-    status_label = QLabel("no active session")
-    elapsed_label = QLabel("--:--:--")
-    elapsed_label.setStyleSheet("font-size: 28px; font-family: monospace;")
-    return status_label, elapsed_label
-
-
-def _timer_controls(task_default: str) -> tuple[list[object], list[object], dict]:
-    task_row, task_edit = _labeled_input("Task id:", "sessionTaskEdit", task_default)
-    part_row, participant_edit = _labeled_input("Participant (optional):", "sessionParticipantEdit")
-    status_label, elapsed_label = _timer_labels()
-    btn_row, buttons = _button_row(
-        (
-            ("start_button", "Start", "sessionStartButton"),
-            ("stop_button", "Stop", "sessionStopButton"),
-            ("restart_button", "Restart", "sessionRestartButton"),
-        )
-    )
-    parts = {
-        _K_TASK: task_edit,
-        _K_PARTICIPANT: participant_edit,
-        _K_STATUS: status_label,
-        _K_ELAPSED: elapsed_label,
-        **buttons,
-    }
-    return [task_row, part_row, btn_row], [status_label, elapsed_label], parts
-
-
-def _build_timer_page(task_default: str) -> tuple[object, dict]:
-    from qgis.PyQt.QtWidgets import QVBoxLayout, QWidget
-
-    page = QWidget()
-    layout = QVBoxLayout(page)
-    rows, labels, parts = _timer_controls(task_default)
-    layout.addLayout(rows[0])
-    layout.addLayout(rows[1])
-    layout.addWidget(labels[0])
-    layout.addWidget(labels[1])
-    layout.addLayout(rows[2])
-    return page, parts
-
-
-def _build_logs_page() -> tuple[object, dict]:
-    from qgis.PyQt.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
-
-    page = QWidget()
-    layout = QVBoxLayout(page)
-    log_header = QLabel("no session yet")
-    layout.addWidget(log_header)
-    log_edit = QPlainTextEdit()
-    log_edit.setObjectName("sessionLogEdit")
-    log_edit.setReadOnly(True)
-    layout.addWidget(log_edit)
-    btn_row, buttons = _button_row(
-        (
-            ("refresh_button", "Refresh", "sessionRefreshButton"),
-            ("export_button", "Export…", "sessionExportButton"),
-        )
-    )
-    layout.addLayout(btn_row)
-    return page, {"log_header": log_header, "log_edit": log_edit, **buttons}
-
-
-def _start_timer(parent: object, interval_ms: int, callback: object) -> None:
+def _start_timer(parent: object, interval_ms: int, callback: object) -> Any:
     from qgis.PyQt.QtCore import QTimer
 
     timer = QTimer(parent)
     timer.timeout.connect(callback)
     timer.setInterval(interval_ms)
     timer.start()
+    return timer
 
 
 def _confirm_restart(parent: object) -> bool:
@@ -165,6 +79,52 @@ def _export_session_log(parent: object, session: baseline.HumanBaselineSession) 
     return f"log exported to {path}"
 
 
+def _timer_page(
+    task_default: str, controls: dict[str, Component], label: Callable[..., Any]
+) -> Panel:
+    task = Text("task_id", label="Task id:", value=task_default)
+    participant = Text("participant", label="Participant (optional):")
+    start = Button("start_button", text="Start")
+    stop = Button("stop_button", text="Stop")
+    restart = Button("restart_button", text="Restart")
+    controls.update(
+        {
+            _K_TASK: task,
+            _K_PARTICIPANT: participant,
+            "start_button": start,
+            "stop_button": stop,
+            "restart_button": restart,
+        }
+    )
+    return Panel(
+        "timer",
+        label="Timer",
+        children=[
+            Form([task, participant]),
+            Custom("status", lambda: label(_K_STATUS, "no active session")),
+            Custom("elapsed", lambda: label(_K_ELAPSED, "--:--:--", elapsed=True)),
+            Row("session_actions", [start, stop, restart]),
+        ],
+    )
+
+
+def _logs_page(
+    controls: dict[str, Component], label: Callable[..., Any], log_view: Callable[[], Any]
+) -> Panel:
+    refresh = Button("refresh_button", text="Refresh")
+    export = Button("export_button", text="Export…")
+    controls.update({"refresh_button": refresh, "export_button": export})
+    return Panel(
+        "logs",
+        label="Logs",
+        children=[
+            Custom("log_header", lambda: label("log_header", "no session yet")),
+            Custom("log_view", log_view),
+            Row("log_actions", [refresh, export]),
+        ],
+    )
+
+
 class SessionPanelDialog(Dialog):
     """Non-modal tabbed panel for the human-baseline session (Timer + Logs)."""
 
@@ -194,6 +154,7 @@ class SessionPanelDialog(Dialog):
     def _current_session() -> baseline.HumanBaselineSession | None:
         return _state.ACTIVE[_state.SESSION_KEY] or _state.LAST[_state.SESSION_KEY]
 
+    @on("refresh_button").clicked
     def _refresh_logs(self) -> None:
         parts = self._parts
         session = self._current_session()
@@ -243,6 +204,7 @@ class SessionPanelDialog(Dialog):
         hook_failures = [line for line in lines[1:] if line.startswith("host hook failed:")]
         self._parts[_K_STATUS].setText("\n".join([summary, *hook_failures]))
 
+    @on("start_button").clicked
     def _on_start(self) -> None:
         task_id, participant = self._params()
         result = self._call_action(
@@ -250,6 +212,7 @@ class SessionPanelDialog(Dialog):
         )
         self._after_change(result, "session started")
 
+    @on("stop_button").clicked
     def _on_stop(self) -> None:
         frozen = self._parts[_K_ELAPSED].text()
         result = self._call_action("end_session")
@@ -258,6 +221,7 @@ class SessionPanelDialog(Dialog):
         self._refresh_logs()
         self._parts[_K_STATUS].setText(result.splitlines()[0] if result else "session ended")
 
+    @on("restart_button").clicked
     def _on_restart(self) -> None:
         if not _confirm_restart(self._parts[_K_TABS]):
             self._parts[_K_STATUS].setText("restart cancelled")
@@ -273,6 +237,7 @@ class SessionPanelDialog(Dialog):
         )
         self._after_change(result, "session restarted")
 
+    @on("export_button").clicked
     def _on_export(self) -> None:
         session = self._current_session()
         if session is None:
@@ -281,30 +246,38 @@ class SessionPanelDialog(Dialog):
         status = _export_session_log(self._parts[_K_TABS], session)
         self._parts[_K_STATUS].setText(status)
 
-    def _wire(self, timer_page: object, logs_page: object) -> None:
-        parts = self._parts
-        parts["start_button"].clicked.connect(self._on_start)
-        parts["stop_button"].clicked.connect(self._on_stop)
-        parts["restart_button"].clicked.connect(self._on_restart)
-        parts["refresh_button"].clicked.connect(self._refresh_logs)
-        parts["export_button"].clicked.connect(self._on_export)
-        _start_timer(timer_page, 1000, self._tick)
-        _start_timer(logs_page, 2000, self._refresh_logs)
+    def _label(self, key: str, text: str, *, elapsed: bool = False) -> Any:
+        from qgis.PyQt.QtWidgets import QLabel
 
-    def build(self):
-        """Return the tabbed widget; the one Qt-touching hook, run inside QGIS."""
-        from qgis.PyQt.QtWidgets import QTabWidget
+        label = QLabel(text)
+        if elapsed:
+            label.setStyleSheet("font-size: 28px; font-family: monospace;")
+        self._parts[key] = label
+        return label
 
-        task_default = str(self.initial.get("task_id") or _state.DEFAULT_TASK_ID)
-        timer_page, timer_parts = _build_timer_page(task_default)
-        logs_page, logs_parts = _build_logs_page()
-        tabs = QTabWidget()
-        tabs.setObjectName("sessionTabs")
-        tabs.addTab(timer_page, "Timer")
-        tabs.addTab(logs_page, "Logs")
-        self._parts = {**timer_parts, **logs_parts, _K_TABS: tabs}
-        self._wire(timer_page, logs_page)
+    def _log_view(self) -> Any:
+        from qgis.PyQt.QtWidgets import QPlainTextEdit
+
+        log_edit = QPlainTextEdit()
+        log_edit.setReadOnly(True)
+        self._parts["log_edit"] = log_edit
+        self._parts[_K_TABS] = log_edit
+        for key, component in self._controls.items():
+            self._parts[key] = component.widget if component.mounted else component
+        clock = _start_timer(log_edit, 1000, self._tick)
+        logs = _start_timer(log_edit, 2000, self._refresh_logs)
+        self.ctx.scope.on_close(clock.stop)
+        self.ctx.scope.on_close(logs.stop)
         self._refresh_controls()
         self._refresh_logs()
         self._tick()
-        return tabs
+        return log_edit
+
+    def build(self) -> Tabs:
+        """Describe the panel with SDK components; Qt is limited to display widgets."""
+        self._parts: dict[str, Any] = {}
+        self._controls: dict[str, Component] = {}
+        task = str(self.initial.get("task_id") or _state.DEFAULT_TASK_ID)
+        timer = _timer_page(task, self._controls, self._label)
+        logs = _logs_page(self._controls, self._label, self._log_view)
+        return Tabs("session_tabs", [timer, logs])

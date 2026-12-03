@@ -8,6 +8,7 @@ from experiment_plugin.session import _session as baseline
 
 DEFAULT_TASK_ID = "prep-axis-order-001"
 SESSION_KEY = "session"
+RESOURCES_KEY = "resources"
 
 # Single active session: one user on one desktop host at a time.
 ACTIVE: dict[str, baseline.HumanBaselineSession | None] = {SESSION_KEY: None}
@@ -16,4 +17,4 @@ ACTIVE: dict[str, baseline.HumanBaselineSession | None] = {SESSION_KEY: None}
 LAST: dict[str, baseline.HumanBaselineSession | None] = {SESSION_KEY: None}
 
 # Mutable holder for active session resources (avoids module-level `global` statements).
-RUNTIME: dict[str, Any] = {"resources": None}
+RUNTIME: dict[str, Any] = {RESOURCES_KEY: None}

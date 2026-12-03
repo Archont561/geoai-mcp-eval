@@ -62,7 +62,7 @@ exercise the public CLI and plugin actions rather than replacing them with fakes
 ## QGIS human-reference plugin
 
 `experiment-qgis-plugin/experiment_plugin/plugin.py` registers SDK actions and
-composes session dependencies with `default_session_ports()`. The lifecycle is
+composes session dependencies with `default_session_ports()`. Session recording is
 implemented in `session/_session.py`; `SessionPorts`, `EventTracker`, and
 `ObservationSubscription` are declared in `session/_session_ports.py`. The default
 session façade delegates to the `session` task, IO, and version modules and the shared
@@ -72,11 +72,11 @@ import QGIS, Qt, or `qgis_sdk`.
 The supported `experiment_plugin.session` and `experiment_plugin.review` imports
 remain available, as does `python -m experiment_plugin.review`. The SDK entry
 point remains `experiment_plugin.plugin:app`. Underscored helper module paths are
-internal and have moved with their responsibilities. Host observation, panel,
-and metrics remain top-level modules because each is a distinct responsibility.
+internal and have moved with their responsibilities. Host observation, the panel, and metrics have separate modules for their distinct responsibilities.
 
-The SDK action owns `_SessionResources`, a child SDK scope and a session's
-`HostHooks` subscription from `observation/host_observation.py`. Hooks gate callbacks while
+The `runtime/session_lifecycle.py` coordinator handles activation, retirement,
+and failure recovery; `runtime/session_resources.py` owns a child SDK scope
+and a session’s `HostHooks` subscription from `observation/host_observation.py`. Hooks gate callbacks while
 paused and disconnect them on scope closure. Ending, abandoning, and unloading
 retire the active session; setup, pause, and resume failures attempt cleanup.
 An injected subscription can replace the host hooks for tests. Failed hook
