@@ -15,7 +15,7 @@ from experiment.services.archive import PackOptions
 from experiment.services.runs import RunSpec, RunSpecError, RunSpecInput, RunSummary
 
 
-class _RunOptions(BaseModel):
+class RunOptions(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     arms: str
@@ -47,7 +47,7 @@ def _run_with_progress(root: Path, spec: RunSpec, out: Path, services: CliContex
     return summary
 
 
-def execute_run(opts: _RunOptions, services: CliContext) -> None:
+def execute_run(opts: RunOptions, services: CliContext) -> None:
     try:
         spec = services.runs.parse_run_spec(
             RunSpecInput(
@@ -77,21 +77,3 @@ def execute_run(opts: _RunOptions, services: CliContext) -> None:
         services.output.standard.print(Text(f"Archive written: {zip_path}", style="green"))
     if any(cell.status != "ok" for cell in summary.cells):
         raise typer.Exit(code=1)
-
-
-_RUN_FIELDS = (
-    "arms",
-    "task",
-    "root",
-    "output_dir",
-    "enforce",
-    "repetitions",
-    "driver",
-    "backend",
-    "model",
-    "host",
-    "max_cell_tokens",
-    "use_cache",
-    "cache_dir",
-    "pack_zip",
-)

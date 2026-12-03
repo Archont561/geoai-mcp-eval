@@ -4,13 +4,9 @@ from pathlib import Path
 
 import typer
 
-RUN_ID_OPT = typer.Option(
-    "", "--run-id", envvar=["EXPERIMENT_RUN_ID", "RUN_ID"], help="Run identifier"
-)
-
-MODEL_OPT = typer.Option(
-    "qwen2.5:3b", "--model", envvar=["EXPERIMENT_MODEL", "MODEL"], help="Ollama model tag"
-)
+from experiment.cli._common_options import JSON_OPTION as JSON_OPTION
+from experiment.cli._common_options import MODEL_OPT as MODEL_OPT
+from experiment.cli._common_options import RUN_ID_OPT as RUN_ID_OPT
 
 BACKEND_OPT = typer.Option(
     "remote-ollama",
@@ -50,7 +46,6 @@ CONFIG_OPT = typer.Option(
     None, "--config", envvar="EXPERIMENT_CONFIG", help="Path to experiment.toml"
 )
 
-JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 
 SCRIPT_ARG = typer.Argument(..., help="PyQGIS script to run in the scrubbed sandbox")
 

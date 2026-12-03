@@ -521,6 +521,7 @@ BDD_MODULE_COVERAGE = {
     "cli/_loader.py": "command-line.feature",
     "cli/_invocation_defaults.py": "command-line.feature",
     "cli/_help.py": "command-line.feature",
+    "cli/_common_options.py": "command-line.feature",
     "cli/_standalone.py": "command-line.feature",
     "cli/_wiring.py": "command-line.feature",
     "cli/env/_app.py": "backend-preflight.feature",

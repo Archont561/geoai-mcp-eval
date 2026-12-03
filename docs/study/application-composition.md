@@ -191,6 +191,9 @@ roots for each invocation, including eager root help, and stores them as typed
 Click default map supplies options before command parsing; caller maps override it,
 and command-line options and their environment variables take precedence over both.
 The literal defaults of `run trial` (and hidden `run cell`) remain independent.
+Shared option declarations cover only identical JSON, task-root, run-ID and model
+options. Paradigm runs construct typed options by name; their arms and enforcement
+remain explicit rather than relying on positional field order.
 Paired boolean help is rendered from the effective default map rather than Typer's
 static option default. Standalone groups can use an explicitly supplied context;
 without one they resolve help defaults but still cannot execute service operations.

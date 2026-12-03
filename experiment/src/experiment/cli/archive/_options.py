@@ -4,6 +4,9 @@ from pathlib import Path
 
 import typer
 
+from experiment.cli._common_options import JSON_OPTION as JSON_OPTION
+from experiment.cli._common_options import RUN_ID_OPT as RUN_ID_OPT
+
 HARVEST_DIR_OPT = typer.Option(
     Path("harvest"),
     "--harvest-dir",
@@ -15,11 +18,6 @@ OUTPUT_ZIP_OPT = typer.Option(
     None, "--output", envvar="EXPERIMENT_ARCHIVE_OUT", help="Output zip file path"
 )
 
-RUN_ID_OPT = typer.Option(
-    "", "--run-id", envvar=["EXPERIMENT_RUN_ID", "RUN_ID"], help="Run identifier"
-)
-
-JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 
 ARMS_OPT = typer.Option("A,B", "--arms", envvar="EXPERIMENT_ARMS", help="Expected arms (e.g. A,B)")
 
