@@ -7,6 +7,8 @@ from enum import IntEnum, StrEnum
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
 
 DEFAULT_MODEL = "qwen2.5-coder:0.5b"
+# The workflow study pin is intentionally distinct from the generic backend default.
+DEFAULT_WORKFLOW_MODEL = "qwen2.5:3b"
 LOCAL_BACKEND = "local"
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from collections.abc import Callable, Mapping
@@ -17,6 +16,7 @@ from tenacity import Retrying, retry_if_exception, stop_after_attempt, wait_expo
 
 from experiment.adapters.providers import backends
 from experiment.adapters.providers import ollama as ollama_adapter
+from experiment.adapters.providers._tool_calls import normalize_tool_calls
 from experiment.domain.backend import BackendError, BackendProfile
 from experiment.domain.prompts import ChatTurn
 
@@ -105,26 +105,6 @@ def _normalize_usage(raw_usage: Any) -> dict[str, int] | None:
     return out or None
 
 
-def _normalize_tool_calls(raw_calls: Any) -> list[dict[str, Any]]:
-    if not isinstance(raw_calls, list):
-        return []
-    out: list[dict[str, Any]] = []
-    for idx, call in enumerate(raw_calls, start=1):
-        call_dict = _as_dict(call)
-        func = _as_dict(call_dict.get("function"))
-        name = str(func.get("name") or "")
-        args = func.get("arguments")
-        raw_args = args if isinstance(args, str) else json.dumps(args or {}, sort_keys=True)
-        out.append(
-            {
-                "id": str(call_dict.get("id") or f"call_{idx}_{name}"),
-                "type": "function",
-                "function": {"name": name, "arguments": raw_args},
-            }
-        )
-    return out
-
-
 def normalize_openrouter_chat_result(result: Any) -> dict[str, Any]:
     """Translate an OpenRouter ``ChatResult`` into the canonical OpenAI-style dict."""
     raw = _as_dict(result)
@@ -137,7 +117,7 @@ def normalize_openrouter_chat_result(result: Any) -> dict[str, Any]:
         "role": str(raw_msg.get("role") or "assistant"),
         "content": raw_msg.get("content"),
     }
-    tool_calls = _normalize_tool_calls(raw_msg.get("tool_calls"))
+    tool_calls = normalize_tool_calls(raw_msg.get("tool_calls"), _as_dict)
     if tool_calls:
         message["tool_calls"] = tool_calls
     payload: dict[str, Any] = {
