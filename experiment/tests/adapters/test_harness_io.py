@@ -45,3 +45,15 @@ def test_scrubbed_env_forwards_proj_gdal_and_strips_secrets(
         assert Path(env["PROJ_DATA"]).is_dir()
     if (Path(harness_io.sys.prefix) / "share" / "gdal").is_dir():
         assert Path(env["GDAL_DATA"]).is_dir()
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(cancelled=st.booleans())
+def test_sandbox_directory_is_removed_on_failure_and_interruption(cancelled: bool) -> None:
+    error = KeyboardInterrupt if cancelled else RuntimeError
+    directories: list[Path] = []
+    with pytest.raises(error), harness_io.isolated_sandbox_dir() as sandbox:
+        directories.append(sandbox)
+        assert sandbox.exists()
+        raise error("interrupted")
+    assert len(directories) == 1 and not directories[0].exists()
