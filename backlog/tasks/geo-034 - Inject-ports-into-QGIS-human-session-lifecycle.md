@@ -1,9 +1,10 @@
 ---
 id: GEO-034
 title: Inject ports into QGIS human session lifecycle
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-03T09:59:00Z'
+updated_date: '2026-12-03T13:03:00Z'
 labels:
   - architecture
   - plugin
@@ -24,8 +25,14 @@ Refactor the plugin start, end and abandon session workflows toward explicit tas
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Session lifecycle logic consumes narrow injected dependencies; production SDK actions assemble existing implementations and retain current action signatures.
-- [ ] #2 Session directory layout, record schema, event ordering, unknown evidence semantics and abandon behavior remain compatible.
-- [ ] #3 Fake-port tests cover start, end, abandon and persistence errors; existing action-surface and session BDD tests pass without QGIS.
-- [ ] #4 Plugin Qt-free core import contracts remain enforced and the full quality gate passes.
+- [x] #1 Session lifecycle logic consumes narrow injected dependencies; production SDK actions assemble existing implementations and retain current action signatures.
+- [x] #2 Session directory layout, record schema, event ordering, unknown evidence semantics and abandon behavior remain compatible.
+- [x] #3 Fake-port tests cover start, end, abandon and persistence errors; existing action-surface and session BDD tests pass without QGIS.
+- [x] #4 Plugin Qt-free core import contracts remain enforced and the full quality gate passes.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Session lifecycle accepts application-owned task, clock, persistence, tracker and host-facts ports, with default dependencies assembled by the SDK entry point. Existing formats and action signatures are retained; fake-port success and persistence failure properties, existing BDD scenarios and the Qt-free import contract pass.
+<!-- SECTION:NOTES:END -->

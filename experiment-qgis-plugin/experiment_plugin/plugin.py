@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from qgis_sdk import QgisSdkPlugin, menu
@@ -11,6 +12,7 @@ from qgis_sdk.core import PluginContext
 from experiment_plugin import _state, host_observation, panel
 from experiment_plugin import review as session_review
 from experiment_plugin import session as baseline
+from experiment_plugin._session_ports import ObservationSubscription
 
 # Re-export compatibility helpers expected by tests and callers.
 MAX_EVENTS = host_observation.MAX_EVENTS
@@ -33,12 +35,30 @@ app = QgisSdkPlugin(id="experiment_plugin", title="Experiment Plugin")
 class _SessionResources:
     """Tie one session's host hooks to the plugin's SDK lifetime."""
 
-    def __init__(self, session: baseline.HumanBaselineSession, ctx: PluginContext | None) -> None:
+    def __init__(
+        self,
+        session: baseline.HumanBaselineSession,
+        ctx: PluginContext | None,
+        hooks: ObservationSubscription | None = None,
+    ) -> None:
         self.session = session
-        self.hooks = host_observation.HostHooks()
-        self.scope = ctx.scope.child() if ctx is not None else None
-        if self.scope is not None:
-            self.scope.on_close(self._on_scope_close)
+        self.hooks = hooks if hooks is not None else host_observation.HostHooks()
+        self.scope = None
+        try:
+            self.scope = ctx.scope.child() if ctx is not None else None
+            if self.scope is not None:
+                self.scope.on_close(self._on_scope_close)
+        except BaseException as error:
+            try:
+                try:
+                    self.close()
+                finally:
+                    self.hooks.close()
+            except BaseException as cleanup_error:
+                raise BaseExceptionGroup(
+                    "resource setup and cleanup failed", [error, cleanup_error]
+                ) from None
+            raise
 
     def close(self) -> None:
         if self.scope is not None:
@@ -64,18 +84,22 @@ class _SessionResources:
         return failure
 
     def _on_scope_close(self) -> None:
-        self.hooks.pause()
+        failures: list[BaseException] = []
+        try:
+            self.hooks.pause()
+        except BaseException as error:
+            failures.append(error)
         failure = self._abandon_if_active()
+        if failure is not None:
+            failures.append(failure)
         try:
             self.hooks.close()
-        except BaseException as cleanup_error:
-            if failure is not None:
-                raise BaseExceptionGroup(
-                    "abandonment and cleanup failed", [failure, cleanup_error]
-                ) from None
-            raise
-        if failure is not None:
-            raise failure
+        except BaseException as error:
+            failures.append(error)
+        if len(failures) == 1:
+            raise failures[0]
+        if failures:
+            raise BaseExceptionGroup("session cleanup failed", failures) from None
 
 
 app.add_surface(SessionPanelDialog)
@@ -120,14 +144,25 @@ def _start_message(
     return "\n".join(lines)
 
 
-def _activate_session(session: baseline.HumanBaselineSession, ctx: PluginContext) -> str:
-    resources = _SessionResources(session, ctx)
+def _activate_session(
+    session: baseline.HumanBaselineSession,
+    ctx: PluginContext,
+    *,
+    hooks: ObservationSubscription | None = None,
+    subscribe: Callable[..., tuple[list[str], list[str]]] | None = None,
+) -> str:
+    try:
+        resources = _SessionResources(session, ctx, hooks)
+    except BaseException:
+        session.status = "incomplete"
+        raise
     _state.RUNTIME[_K_RESOURCES] = resources
     _ACTIVE[_K_SESSION] = session
     try:
-        hooks, failures = _connect_host_hooks(session, resources.hooks)
-        session.set_hook_status(hooks, failures, processing_connected="processing" in hooks)
-        return _start_message(session, hooks, failures)
+        connector = subscribe if subscribe is not None else _connect_host_hooks
+        connected, failures = connector(session, resources.hooks)
+        session.set_hook_status(connected, failures, processing_connected="processing" in connected)
+        return _start_message(session, connected, failures)
     except BaseException as error:
         _retire_failed_session(session, resources, error, "starting")
         raise
@@ -145,7 +180,10 @@ def start_session(
         return error
     try:
         session = baseline.start_session(
-            task_id, _task_dir(base_dir), participant_code=participant_code or None
+            task_id,
+            _task_dir(base_dir),
+            participant_code=participant_code or None,
+            ports=baseline.default_session_ports(),
         )
     except (FileNotFoundError, KeyError) as exc:
         return f"cannot start session: {exc}"
@@ -222,6 +260,18 @@ def _retire_failed_session(
         ) from None
 
 
+def _pause_or_retire(
+    session: baseline.HumanBaselineSession, resources: _SessionResources | None, operation: str
+) -> None:
+    if resources is None:
+        return
+    try:
+        resources.hooks.pause()
+    except BaseException as error:
+        _retire_failed_session(session, resources, error, operation)
+        raise
+
+
 @app.action(id="abandon_session", title="Abandon human-baseline session")
 def abandon_session(_ctx: PluginContext) -> str:
     """Abandon the active session WITHOUT writing human-reference-record.json."""
@@ -229,8 +279,7 @@ def abandon_session(_ctx: PluginContext) -> str:
     if session is None:
         return "no active session"
     resources: _SessionResources | None = _state.RUNTIME[_K_RESOURCES]
-    if resources is not None:
-        resources.hooks.pause()
+    _pause_or_retire(session, resources, "abandonment")
     try:
         marker = baseline.abandon_session(session)
     except BaseException as error:
@@ -283,10 +332,14 @@ def _finish_or_recover(
             and current_size == log_size
             and not isinstance(error, BaseExceptionGroup)
         )
-        if can_resume:
-            if resources is not None:
+        if can_resume and resources is not None:
+            try:
                 resources.hooks.resume()
-        else:
+            except BaseException as resume_error:
+                combined = BaseExceptionGroup("ending and resume failed", [error, resume_error])
+                _retire_failed_session(session, resources, combined, "ending")
+                raise combined from None
+        elif not can_resume:
             _retire_failed_session(session, resources, error, "ending")
         raise
 
@@ -298,8 +351,7 @@ def end_session(_ctx: PluginContext, manual_review_complete: bool = False) -> st
     if session is None:
         return "no active session"
     resources: _SessionResources | None = _state.RUNTIME[_K_RESOURCES]
-    if resources is not None:
-        resources.hooks.pause()
+    _pause_or_retire(session, resources, "ending")
     record_path = _finish_or_recover(
         session, resources, manual_review_complete=manual_review_complete
     )

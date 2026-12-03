@@ -132,6 +132,7 @@ source_modules = [
   "experiment_plugin._review_cli",
   "experiment_plugin._review_merge",
   "experiment_plugin._session_io",
+  "experiment_plugin._session_ports",
   "experiment_plugin._state",
   "experiment_plugin._tasks",
 ]

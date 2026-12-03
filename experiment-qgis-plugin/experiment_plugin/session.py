@@ -15,6 +15,7 @@ Both files live in the session's own directory; the record is written at end_ses
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import Any
 
 from experiment_plugin import __version__, _io, _session_io, _tasks, _versions
 from experiment_plugin._session_io import RECORD_VERSION, TEMPLATE_KEYS, template_skeleton
+from experiment_plugin._session_ports import EventTracker, SessionPorts
 from experiment_plugin._tasks import (
     BehaviorTracker,
     baseline_dir_for,
@@ -56,6 +58,7 @@ __all__ = [
     "SessionStatus",
     "TrajectoryOrigin",
     "abandon_session",
+    "default_session_ports",
     "discover_task_dir",
     "host_identity",
     "host_software_versions",
@@ -81,6 +84,53 @@ def host_identity() -> dict[str, str]:
     return _versions.host_identity()
 
 
+class _DefaultSessionPorts:
+    """Compose the existing filesystem, clock, task and host implementations."""
+
+    def resolve_task(self, base_dir: str | Path, task_id: str) -> tuple[Path, Path]:
+        task_yaml = find_task_yaml(resolve_task_dir(base_dir), task_id)
+        return task_yaml, task_fixture(task_yaml)
+
+    def now(self) -> datetime:
+        return utc_now()
+
+    def allocate(self, task_yaml: Path, task_id: str, started: datetime) -> Path:
+        return _session_io.allocate_session_dir(baseline_dir_for(task_yaml, task_id), started)
+
+    def tracker(self, output_dir: Path, started: datetime) -> EventTracker:
+        return BehaviorTracker(events_path=output_dir / "events.jsonl", started_at=started)
+
+    def digest(self, path: Path) -> str:
+        return sha256_file(path)
+
+    def outputs(self, output_dir: Path) -> list[dict[str, Any]]:
+        return _session_io.collect_session_outputs(output_dir)
+
+    def versions(self) -> dict[str, str | None]:
+        return host_software_versions()
+
+    def identity(self) -> dict[str, str]:
+        return host_identity()
+
+    def write_record(
+        self, path: Path, record: dict[str, Any], before_replace: Callable[[], Any]
+    ) -> None:
+        _io.write_atomic_text(
+            path,
+            _io.format_json(record),
+            prefix=".human-reference-record-",
+            before_replace=before_replace,
+        )
+
+    def write_abandoned(self, output_dir: Path, payload: dict[str, Any]) -> Path:
+        return _session_io.write_abandoned_marker(output_dir, payload)
+
+
+def default_session_ports() -> SessionPorts:
+    """Compose the production dependencies for a session workflow."""
+    return _DefaultSessionPorts()
+
+
 @dataclass
 class HumanBaselineSession:
     """One start→end human-baseline session for one task."""
@@ -89,7 +139,7 @@ class HumanBaselineSession:
     task_yaml: Path
     fixture: Path
     output_dir: Path
-    tracker: BehaviorTracker
+    tracker: EventTracker
     started_at: datetime
     participant_code: str | None = None
     # None = the host did not verify network isolation (every host today); never
@@ -97,6 +147,7 @@ class HumanBaselineSession:
     network_disabled: bool | None = None
     metrics: SessionMetricsState = field(default_factory=SessionMetricsState)
     status: SessionStatus = SessionStatus.IN_PROGRESS
+    ports: SessionPorts = field(default_factory=_DefaultSessionPorts, repr=False, compare=False)
 
     # -- events -----------------------------------------------------------
 
@@ -175,7 +226,7 @@ class HumanBaselineSession:
     # -- finish -----------------------------------------------------------
 
     def _collect_outputs(self) -> list[dict[str, Any]]:
-        return _session_io.collect_session_outputs(self.output_dir)
+        return self.ports.outputs(self.output_dir)
 
     def _session_section(
         self,
@@ -191,7 +242,7 @@ class HumanBaselineSession:
             "steps": steps,
             "tools": tools,
             "metrics_status": metrics_status,
-            "software_versions": host_software_versions(),
+            "software_versions": self.ports.versions(),
             "network_disabled": self.network_disabled,
             "deviations_or_interruptions": [],
         }
@@ -208,9 +259,9 @@ class HumanBaselineSession:
             {
                 "status": SessionStatus.RECORDED,
                 "task_id": self.task_id,
-                "task_file_sha256": sha256_file(self.task_yaml),
+                "task_file_sha256": self.ports.digest(self.task_yaml),
                 "fixture_path": str(self.fixture),
-                "fixture_sha256": sha256_file(self.fixture),
+                "fixture_sha256": self.ports.digest(self.fixture),
                 "participant_code": self.participant_code,
             }
         )
@@ -222,21 +273,18 @@ class HumanBaselineSession:
         record["observations"] = self.metrics.build_observations()
         record["outputs"] = outputs
         record["recorder"] = f"experiment-plugin session recorder v{RECORDER_VERSION}"
-        record["environment"] = host_identity()
+        record["environment"] = self.ports.identity()
         record["events_path"] = "events.jsonl"
         return record
 
     def finish(self, *, manual_review_complete: bool = False) -> Path:
-        ended = utc_now()
+        ended = self.ports.now()
         outputs = self._collect_outputs()
         record = self._build_record(ended, outputs, manual_review_complete=manual_review_complete)
         record_path = self.output_dir / "human-reference-record.json"
         # Publish beside the event log only after its terminal event is written.
-        _io.write_atomic_text(
-            record_path,
-            _io.format_json(record),
-            prefix=".human-reference-record-",
-            before_replace=lambda: self.tracker.record("session_end", outputs=len(outputs)),
+        self.ports.write_record(
+            record_path, record, lambda: self.tracker.record("session_end", outputs=len(outputs))
         )
         self.status = SessionStatus.RECORDED
         return record_path
@@ -272,10 +320,19 @@ def _abandoned_payload(
 def abandon_session(session: HumanBaselineSession, reason: str = "user requested") -> Path:
     """Abandon a session without writing human-reference-record.json."""
     session.tracker.record("session_abandoned", reason=reason)
-    payload = _abandoned_payload(session, utc_now(), reason)
-    marker = _session_io.write_abandoned_marker(session.output_dir, payload)
+    payload = _abandoned_payload(session, session.ports.now(), reason)
+    marker = session.ports.write_abandoned(session.output_dir, payload)
     session.status = SessionStatus.ABANDONED
     return marker
+
+
+def _record_start(session: HumanBaselineSession) -> None:
+    session.tracker.record(
+        "session_start",
+        task_id=session.task_id,
+        task_file_sha256=session.ports.digest(session.task_yaml),
+        fixture_sha256=session.ports.digest(session.fixture),
+    )
 
 
 def start_session(
@@ -284,13 +341,13 @@ def start_session(
     *,
     participant_code: str | None = None,
     network_disabled: bool | None = None,
+    ports: SessionPorts | None = None,
 ) -> HumanBaselineSession:
-    base = resolve_task_dir(base_dir)
-    task_yaml = find_task_yaml(base, task_id)
-    fixture = task_fixture(task_yaml)
-    started = utc_now()
-    output_dir = _session_io.allocate_session_dir(baseline_dir_for(task_yaml, task_id), started)
-    tracker = BehaviorTracker(events_path=output_dir / "events.jsonl", started_at=started)
+    active_ports = ports if ports is not None else default_session_ports()
+    task_yaml, fixture = active_ports.resolve_task(base_dir, task_id)
+    started = active_ports.now()
+    output_dir = active_ports.allocate(task_yaml, task_id, started)
+    tracker = active_ports.tracker(output_dir, started)
     session = HumanBaselineSession(
         task_id=task_id,
         task_yaml=task_yaml,
@@ -300,11 +357,7 @@ def start_session(
         started_at=started,
         participant_code=participant_code or None,
         network_disabled=network_disabled,
+        ports=active_ports,
     )
-    session.tracker.record(
-        "session_start",
-        task_id=task_id,
-        task_file_sha256=sha256_file(task_yaml),
-        fixture_sha256=sha256_file(fixture),
-    )
+    _record_start(session)
     return session
