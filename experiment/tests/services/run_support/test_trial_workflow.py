@@ -98,3 +98,38 @@ def test_unexpected_scoring_failures_and_interruptions_propagate(
     with pytest.raises(error, match="scoring failed"):
         run_trial(sample_cell_request, ops)
     assert not ops.document
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(run_ids=st.lists(st.text(alphabet="abcdef", min_size=1, max_size=8), min_size=2, max_size=2))
+def test_trial_executions_keep_requests_and_ports_separate(
+    sample_cell_request: Any, run_ids: list[str]
+) -> None:
+    first_ops, second_ops = FakeTrial(False), FakeTrial(True)
+    first = sample_cell_request.model_copy(update={"run_id": run_ids[0], "cache_stats": None})
+    second = sample_cell_request.model_copy(update={"run_id": run_ids[1], "cache_stats": None})
+    first_result = run_trial(first, first_ops)
+    second_result = run_trial(second, second_ops)
+    assert first_result["run_id"] == run_ids[0]
+    assert second_result["run_id"] == run_ids[1]
+    assert first_result["status"] == "ok"
+    assert second_result["status"] == "error"
+    assert first_ops.document["meta"]["run_id"] == run_ids[0]
+    assert second_ops.document["meta"]["run_id"] == run_ids[1]
+    assert first.cache_stats is None and second.cache_stats is None
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(driver_name=st.text(alphabet="abcdef", min_size=1, max_size=10))
+def test_unknown_driver_is_recorded_and_scored(sample_cell_request: Any, driver_name: str) -> None:
+    class MissingDriver(FakeTrial):
+        def driver(self, request: Any):
+            return None
+
+    ops = MissingDriver(False)
+    request = sample_cell_request.model_copy(update={"driver": driver_name})
+    result = run_trial(request, ops)
+    assert result["status"] == "error"
+    assert f"unknown driver/arm {driver_name}/{request.arm}" in result["error"]
+    assert ops.events[0]["content"] == f"trial error: {result['error']}"
+    assert ops.document["passed"] is True

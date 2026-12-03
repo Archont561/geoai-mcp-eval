@@ -59,6 +59,59 @@ class _CellContext:
     req: TrialRequest
     ports: HarnessPorts
 
+    def _cache_key(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None
+    ) -> str | None:
+        if self.ports.cache is None or not self.req.model_digest:
+            return None
+        return build_cache_key(
+            CacheKeySpec(
+                backend_id=self.req.backend_id,
+                model_digest=self.req.model_digest,
+                messages=messages,
+                tools=tools,
+                temperature=self.ports.chat.temperature,
+                max_tokens=self.ports.chat.max_tokens,
+            )
+        )
+
+    def cached_complete(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
+    ) -> tuple[dict[str, Any], ChatTurn, bool]:
+        key = self._cache_key(messages, tools)
+        cache = self.ports.cache
+        if cache is not None and key is not None:
+            cached = cache.get(key)
+            if cached is not None:
+                if self.req.cache_stats is not None:
+                    self.req.cache_stats.record(hit=True)
+                return cached, self.ports.chat.parse_turn(cached), True
+        reply = self.ports.chat.complete(messages, tools)
+        if cache is not None and key is not None:
+            cache.put(key, reply)
+        if self.req.cache_stats is not None:
+            self.req.cache_stats.record(hit=False)
+        return reply, self.ports.chat.parse_turn(reply), False
+
+    def tool_reply(
+        self, messages: list[dict[str, Any]], tool_specs: list[dict[str, Any]]
+    ) -> ChatTurn:
+        reply, turn, cache_hit = self.cached_complete(messages, tool_specs)
+        snapshot = _record_completion_usage(self.req, reply)
+        messages.append(turn.raw_message)
+        entry: dict[str, Any] = {
+            MSG_ROLE: "assistant",
+            MSG_CONTENT: turn.content,
+            "tool_calls": turn.raw_message.get("tool_calls") or [],
+            "cache_hit": cache_hit,
+            "usage": snapshot.to_transcript_usage(),
+        }
+        if snapshot.warning:
+            entry["usage_warning"] = snapshot.warning
+        self.ports.workspace.append_transcript(self.req.cell, entry)
+        _emit_usage_events(self, snapshot)
+        return turn
+
 
 def _build_default_ports(req: TrialRequest) -> HarnessPorts:
     profile = req.profile or backends.fallback_profile(req.host, req.model)
@@ -128,69 +181,6 @@ def _emit_usage_events(ctx: _CellContext, snapshot: UsageSnapshot) -> None:
         raise TokenCapExceededError(tokens_used=tokens_used, max_cell_tokens=cap)
 
 
-def _cache_key(
-    ctx: _CellContext,
-    messages: list[dict[str, Any]],
-    tools: list[dict[str, Any]] | None,
-) -> str | None:
-    if ctx.ports.cache is None or not ctx.req.model_digest:
-        return None
-    return build_cache_key(
-        CacheKeySpec(
-            backend_id=ctx.req.backend_id,
-            model_digest=ctx.req.model_digest,
-            messages=messages,
-            tools=tools,
-            temperature=ctx.ports.chat.temperature,
-            max_tokens=ctx.ports.chat.max_tokens,
-        )
-    )
-
-
-def _cached_complete(
-    ctx: _CellContext,
-    messages: list[dict[str, Any]],
-    tools: list[dict[str, Any]] | None = None,
-) -> tuple[dict[str, Any], ChatTurn, bool]:
-    """Call the chat gateway, consulting the digest-keyed cache when configured."""
-    key = _cache_key(ctx, messages, tools)
-    cache = ctx.ports.cache
-    if cache is not None and key is not None:
-        cached = cache.get(key)
-        if cached is not None:
-            if ctx.req.cache_stats is not None:
-                ctx.req.cache_stats.record(hit=True)
-            return cached, ctx.ports.chat.parse_turn(cached), True
-    reply = ctx.ports.chat.complete(messages, tools)
-    if cache is not None and key is not None:
-        cache.put(key, reply)
-    if ctx.req.cache_stats is not None:
-        ctx.req.cache_stats.record(hit=False)
-    return reply, ctx.ports.chat.parse_turn(reply), False
-
-
-def _tool_reply(
-    ctx: _CellContext,
-    messages: list[dict[str, Any]],
-    tool_specs: list[dict[str, Any]],
-) -> ChatTurn:
-    reply, turn, cache_hit = _cached_complete(ctx, messages, tool_specs)
-    snapshot = _record_completion_usage(ctx.req, reply)
-    messages.append(turn.raw_message)
-    entry: dict[str, Any] = {
-        MSG_ROLE: "assistant",
-        MSG_CONTENT: turn.content,
-        "tool_calls": turn.raw_message.get("tool_calls") or [],
-        "cache_hit": cache_hit,
-        "usage": snapshot.to_transcript_usage(),
-    }
-    if snapshot.warning:
-        entry["usage_warning"] = snapshot.warning
-    ctx.ports.workspace.append_transcript(ctx.req.cell, entry)
-    _emit_usage_events(ctx, snapshot)
-    return turn
-
-
 def _run_tool_call(ctx: _CellContext, tools: ToolSession, call: ToolCall) -> dict[str, Any]:
     try:
         result: Any = tools.call_tool(call.name, call.arguments)
@@ -226,7 +216,7 @@ def _run_arm_a(ctx: _CellContext) -> None:
         messages = _initial_messages(ctx, ARM_A_SYSTEM_PROMPT, user)
         last_turn: ChatTurn | None = None
         for _step in range(_MAX_TOOL_STEPS):
-            last_turn = _tool_reply(ctx, messages, tool_specs)
+            last_turn = ctx.tool_reply(messages, tool_specs)
             if not last_turn.tool_calls:
                 break
             messages.extend(_run_tool_call(ctx, tools, call) for call in last_turn.tool_calls)
@@ -267,7 +257,7 @@ def _run_arm_b(ctx: _CellContext) -> None:
     req = ctx.req
     fixture_src = ctx.ports.workspace.resolve_fixture(req.task_path, req.task)
     messages = _initial_messages(ctx, ARM_B_SYSTEM_PROMPT, _arm_b_user_prompt(ctx))
-    reply, turn, cache_hit = _cached_complete(ctx, messages, None)
+    reply, turn, cache_hit = ctx.cached_complete(messages, None)
     snapshot = _record_completion_usage(req, reply)
     content = turn.content or ""
     entry: dict[str, Any] = {

@@ -65,3 +65,19 @@ def test_standard_jsonschema_keywords_are_supported(negative: int, tag: str) -> 
     assert "does not have enough properties" in messages
     issues = _schema_validation_issues(1, {TYPE_KEY: "string"})
     assert "is not of type 'string'" in issues[0].message
+
+
+@given(task_ids=st.lists(st.text(alphabet="abc", min_size=1, max_size=8), min_size=2, max_size=2))
+def test_validation_contexts_keep_task_paths_and_issue_ids_independent(task_ids: list[str]) -> None:
+    from experiment.adapters.tasks.task_suite import _TaskValidation
+
+    first = _TaskValidation(task_ids[0], Path("/suite/one/task.yaml"), Path("/suite"))
+    second = _TaskValidation(task_ids[1], Path("/suite/two/task.yaml"), Path("/suite"))
+    assertion = {"id": "check", "output": "../outside.geojson"}
+    first_issue = first.assertion_path_issues(assertion)[0]
+    second_issue = second.assertion_path_issues(assertion)[0]
+    assert first_issue.path == task_ids[0]
+    assert second_issue.path == task_ids[1]
+    assert "unsafe output path" in first_issue.message
+    assert "unsafe output path" in second_issue.message
+    assert first.task_path != second.task_path

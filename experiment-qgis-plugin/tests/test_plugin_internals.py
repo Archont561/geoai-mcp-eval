@@ -123,7 +123,7 @@ def test_injected_subscription_is_retired_after_setup_failure(fail_subscribe: bo
         with patch.object(plugin, "_start_message", return_value="started"):
             plugin._activate_session(sess, ctx, hooks=hooks, subscribe=subscribe)
         sess.set_hook_status.assert_called_once_with(["processing"], [], processing_connected=True)
-        plugin._retire_session(sess, plugin._state.RUNTIME[plugin._K_RESOURCES])
+        plugin._SessionLifecycle(sess, plugin._state.RUNTIME[plugin._K_RESOURCES]).retire()
         hooks.close.assert_called_once()
 
 
@@ -149,7 +149,7 @@ def test_failed_pause_retires_session_and_closes_resources(operation: str) -> No
     plugin._ACTIVE[plugin._K_SESSION] = sess
     plugin._state.RUNTIME[plugin._K_RESOURCES] = resources
     with pytest.raises(BaseExceptionGroup):
-        plugin._pause_or_retire(sess, resources, operation)
+        plugin._SessionLifecycle(sess, resources).pause_or_retire(operation)
     assert plugin._ACTIVE[plugin._K_SESSION] is None
     hooks.close.assert_called_once()
 
@@ -169,11 +169,15 @@ def test_resume_failure_after_write_error_retires_session(fail_resume: bool) -> 
         plugin._state.RUNTIME[plugin._K_RESOURCES] = resources
         if fail_resume:
             with pytest.raises(BaseExceptionGroup, match="ending and resume failed"):
-                plugin._finish_or_recover(sess, resources, manual_review_complete=False)
+                plugin._SessionLifecycle(sess, resources).finish_or_recover(
+                    manual_review_complete=False
+                )
             assert plugin._ACTIVE[plugin._K_SESSION] is None
             hooks.close.assert_called_once()
         else:
             with pytest.raises(OSError, match="write failed"):
-                plugin._finish_or_recover(sess, resources, manual_review_complete=False)
+                plugin._SessionLifecycle(sess, resources).finish_or_recover(
+                    manual_review_complete=False
+                )
             assert plugin._ACTIVE[plugin._K_SESSION] is sess
-            plugin._retire_session(sess, resources)
+            plugin._SessionLifecycle(sess, resources).retire()

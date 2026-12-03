@@ -60,96 +60,97 @@ def _resolve_inside(root: Path, relative: str) -> Path:
     return candidate
 
 
-def _baseline_issues(task: dict[str, Any], task_id: str, root: Path) -> list[ValidationIssue]:
-    baseline = task.get("human_baseline", {})
-    if not isinstance(baseline, dict) or baseline.get("status") != "complete":
-        return []
-    try:
-        baseline_dir = _resolve_inside(root, baseline["artifact_dir"])
-        if not baseline_dir.is_dir():
+class _TaskValidation:
+    """Validate the files and assertions belonging to one task."""
+
+    def __init__(self, task_id: str, task_path: Path, root: Path) -> None:
+        self.task_id = task_id
+        self.task_path = task_path
+        self.root = root
+
+    def baseline_issues(self, task: dict[str, Any]) -> list[ValidationIssue]:
+        baseline = task.get("human_baseline", {})
+        if not isinstance(baseline, dict) or baseline.get("status") != "complete":
+            return []
+        try:
+            baseline_dir = _resolve_inside(self.root, baseline["artifact_dir"])
+            if not baseline_dir.is_dir():
+                return [
+                    ValidationIssue(
+                        path=self.task_id,
+                        message="completed human baseline artifact_dir does not exist",
+                    )
+                ]
+        except (KeyError, TypeError, ValueError) as exc:
             return [
                 ValidationIssue(
-                    path=task_id, message="completed human baseline artifact_dir does not exist"
+                    path=self.task_id, message=f"invalid human baseline artifact_dir: {exc}"
                 )
             ]
-    except (KeyError, TypeError, ValueError) as exc:
-        return [
-            ValidationIssue(path=task_id, message=f"invalid human baseline artifact_dir: {exc}")
-        ]
-    return []
+        return []
 
-
-def _fixture_file_issue(task_id: str, root: Path, relative: str) -> ValidationIssue | None:
-    try:
-        fixture = _resolve_inside(root, relative)
-        if not fixture.is_file():
-            return ValidationIssue(path=task_id, message=f"fixture does not exist: {relative}")
-        data = json.loads(fixture.read_text(encoding="utf-8"))
-        return validate_fixture_document(task_id, relative, data)
-    except (OSError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
-        return ValidationIssue(path=task_id, message=f"cannot read fixture {relative}: {exc}")
-
-
-def _fixture_file_issues(
-    task_id: str, root: Path, fixture_paths: list[str]
-) -> list[ValidationIssue]:
-    issues: list[ValidationIssue] = []
-    for relative in sorted(set(fixture_paths)):
-        issue = _fixture_file_issue(task_id, root, relative)
-        if issue is not None:
-            issues.append(issue)
-    return issues
-
-
-def _assertion_path_issues(
-    task_id: str, task_path: Path, root: Path, assertion: dict[str, Any]
-) -> list[ValidationIssue]:
-    assertion_id = assertion.get("id", "<unnamed>")
-    issues: list[ValidationIssue] = []
-    for key in ("fixture", "output"):
-        if key not in assertion:
-            continue
-        allowed_root = root if key == "fixture" else task_path.parent
+    def fixture_file_issue(self, relative: str) -> ValidationIssue | None:
         try:
-            _resolve_inside(allowed_root, assertion[key])
-        except (TypeError, ValueError) as exc:
-            issues.append(
-                ValidationIssue(
-                    path=task_id,
-                    message=f"oracle assertion {assertion_id!r} has unsafe {key} path: {exc}",
+            fixture = _resolve_inside(self.root, relative)
+            if not fixture.is_file():
+                return ValidationIssue(
+                    path=self.task_id, message=f"fixture does not exist: {relative}"
                 )
+            data = json.loads(fixture.read_text(encoding="utf-8"))
+            return validate_fixture_document(self.task_id, relative, data)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError, AttributeError) as exc:
+            return ValidationIssue(
+                path=self.task_id, message=f"cannot read fixture {relative}: {exc}"
             )
-    return issues
 
-
-def _assertion_issues(
-    task_id: str, task_path: Path, root: Path, assertion: Any
-) -> list[ValidationIssue]:
-    if not isinstance(assertion, dict):
-        return []
-    issues = validate_assertion_semantics(task_id, assertion)
-    if assertion.get("type") not in SUPPORTED_ORACLE_TYPES:
+    def fixture_file_issues(self, fixture_paths: list[str]) -> list[ValidationIssue]:
+        issues: list[ValidationIssue] = []
+        for relative in sorted(set(fixture_paths)):
+            issue = self.fixture_file_issue(relative)
+            if issue is not None:
+                issues.append(issue)
         return issues
-    issues.extend(_assertion_path_issues(task_id, task_path, root, assertion))
-    return issues
 
+    def assertion_path_issues(self, assertion: dict[str, Any]) -> list[ValidationIssue]:
+        assertion_id = assertion.get("id", "<unnamed>")
+        issues: list[ValidationIssue] = []
+        for key in ("fixture", "output"):
+            if key not in assertion:
+                continue
+            allowed_root = self.root if key == "fixture" else self.task_path.parent
+            try:
+                _resolve_inside(allowed_root, assertion[key])
+            except (TypeError, ValueError) as exc:
+                issues.append(
+                    ValidationIssue(
+                        path=self.task_id,
+                        message=f"oracle assertion {assertion_id!r} has unsafe {key} path: {exc}",
+                    )
+                )
+        return issues
 
-def _task_semantic_issues(
-    task: dict[str, Any], task_path: Path, root: Path
-) -> list[ValidationIssue]:
-    task_id = task.get("id", task_path.stem)
-    oracle = task.get("oracle", {})
-    if not isinstance(oracle, dict):
-        return []
-    issues = _baseline_issues(task, task_id, root)
-    assertions = oracle.get("assertions", [])
-    if not isinstance(assertions, list):
-        assertions = []
-    fixture_paths = extract_fixture_paths(task, assertions)
-    issues.extend(_fixture_file_issues(task_id, root, fixture_paths))
-    for assertion in assertions:
-        issues.extend(_assertion_issues(task_id, task_path, root, assertion))
-    return issues
+    def assertion_issues(self, assertion: Any) -> list[ValidationIssue]:
+        if not isinstance(assertion, dict):
+            return []
+        issues = validate_assertion_semantics(self.task_id, assertion)
+        if assertion.get("type") not in SUPPORTED_ORACLE_TYPES:
+            return issues
+        issues.extend(self.assertion_path_issues(assertion))
+        return issues
+
+    def semantic_issues(self, task: dict[str, Any]) -> list[ValidationIssue]:
+        oracle = task.get("oracle", {})
+        if not isinstance(oracle, dict):
+            return []
+        issues = self.baseline_issues(task)
+        assertions = oracle.get("assertions", [])
+        if not isinstance(assertions, list):
+            assertions = []
+        fixture_paths = extract_fixture_paths(task, assertions)
+        issues.extend(self.fixture_file_issues(fixture_paths))
+        for assertion in assertions:
+            issues.extend(self.assertion_issues(assertion))
+        return issues
 
 
 def _read_schema(root: Path) -> tuple[dict[str, Any] | None, list[ValidationIssue]]:
@@ -191,7 +192,7 @@ def _load_task_files(
         for issue in _schema_validation_issues(task, schema):
             msg = issue.message if issue.path == "$" else f"{issue.path}: {issue.message}"
             issues.append(ValidationIssue(path=path.name, message=msg))
-        issues.extend(_task_semantic_issues(task, path, root))
+        issues.extend(_TaskValidation(task.get("id", path.stem), path, root).semantic_issues(task))
         tasks.append((path.name, task))
     return tasks, issues
 

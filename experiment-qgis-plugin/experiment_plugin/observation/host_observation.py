@@ -113,50 +113,6 @@ def _project_callbacks(
     }
 
 
-def _wire_project_hooks(
-    session: baseline.HumanBaselineSession, project: object, connections: HostHooks | None = None
-) -> list[str]:
-    """Wire project hooks. Returns a list of non-fatal warnings (empty if all wired)."""
-    connections = connections if connections is not None else HostHooks()
-    warnings: list[str] = []
-    callbacks = _project_callbacks(session, project)
-    connections.connect(project, "layersAdded", callbacks["layersAdded"])
-    connections.connect(project, "layersWillBeRemoved", callbacks["layersWillBeRemoved"])
-    connections.connect(project, "crsChanged", callbacks["crsChanged"])
-    read_signal = _project_read_signal(project)
-    if read_signal is not None:
-        connections.connect(project, read_signal, callbacks["projectRead"])
-    else:
-        warnings.append("project_read: no project-read signal found (readProject/projectRead)")
-    return warnings
-
-
-def _wire_canvas_hooks(
-    session: baseline.HumanBaselineSession, canvas: object, connections: HostHooks | None = None
-) -> None:
-    connections = connections if connections is not None else HostHooks()
-
-    def extents_changed(*_args: object) -> None:
-        extent = canvas.extent()  # type: ignore[attr-defined]
-        _log_capped(
-            session,
-            "canvas_extent",
-            "host:canvas",
-            extent={
-                "xmin": extent.xMinimum(),
-                "ymin": extent.yMinimum(),
-                "xmax": extent.xMaximum(),
-                "ymax": extent.yMaximum(),
-            },
-        )
-
-    def scale_changed(scale: float, *_args: object) -> None:
-        _log_capped(session, "canvas_scale", "host:canvas", scale=scale)
-
-    connections.connect(canvas, "extentsChanged", extents_changed)
-    connections.connect(canvas, "scaleChanged", scale_changed)
-
-
 def _extract_processing_details(entry: object) -> tuple[str | None, object]:
     details = getattr(entry, "entry", None)
     if not isinstance(details, Mapping):
@@ -164,33 +120,6 @@ def _extract_processing_details(entry: object) -> tuple[str | None, object]:
     alg_id = details.get("algorithm_id")
     clean_id = alg_id.strip() if isinstance(alg_id, str) and alg_id.strip() else None
     return clean_id, details.get("parameters")
-
-
-def _wire_processing_hooks(
-    session: baseline.HumanBaselineSession,
-    registry: object,
-    connections: HostHooks | None = None,
-) -> None:
-    connections = connections if connections is not None else HostHooks()
-
-    def entry_added(entry_id: object, entry: object, *_args: object) -> None:
-        if getattr(entry, "providerId", None) != "processing":
-            return
-        parsed_id = entry_id if isinstance(entry_id, int) else None
-        alg_id, params = _extract_processing_details(entry)
-        if alg_id is not None:
-            session.record_processing_execution(
-                alg_id,
-                parameters=params,
-                history_entry_id=parsed_id,
-                entry_timestamp=getattr(entry, "timestamp", None),
-            )
-            return
-        session.record_unparsed_processing_entry(
-            history_entry_id=parsed_id, detail="missing algorithm_id"
-        )
-
-    connections.connect(registry, "entryAdded", entry_added)
 
 
 def _can_query_qgis_gui() -> bool:
@@ -202,50 +131,120 @@ def _can_query_qgis_gui() -> bool:
     return True
 
 
-def _connect_processing_hook(
-    session: baseline.HumanBaselineSession,
-    connections: HostHooks,
-    connected: list[str],
-    failures: list[str],
-) -> None:
-    try:
-        if not _can_query_qgis_gui():
-            return
-        from qgis.gui import QgsGui
+class _HostWiring:
+    """Bind a session to the hooks that own its host signal connections."""
 
-        registry = QgsGui.historyProviderRegistry()
-        if registry is not None:
-            _wire_processing_hooks(session, registry, connections)
-            connected.append("processing")
-    except ImportError:
-        pass
-    except Exception as exc:  # host hooks are best-effort; report instead of crashing
-        failures.append(f"processing: {exc}")
+    def __init__(self, session: baseline.HumanBaselineSession, connections: HostHooks) -> None:
+        self.session = session
+        self.connections = connections
+
+    def _wire_project_hooks(self, project: object) -> list[str]:
+        """Wire project hooks and return non-fatal warnings."""
+        session = self.session
+        connections = self.connections
+
+        warnings: list[str] = []
+        callbacks = _project_callbacks(session, project)
+        connections.connect(project, "layersAdded", callbacks["layersAdded"])
+        connections.connect(project, "layersWillBeRemoved", callbacks["layersWillBeRemoved"])
+        connections.connect(project, "crsChanged", callbacks["crsChanged"])
+        read_signal = _project_read_signal(project)
+        if read_signal is not None:
+            connections.connect(project, read_signal, callbacks["projectRead"])
+        else:
+            warnings.append("project_read: no project-read signal found (readProject/projectRead)")
+        return warnings
+
+    def _wire_canvas_hooks(self, canvas: object) -> None:
+        session = self.session
+        connections = self.connections
+
+        def extents_changed(*_args: object) -> None:
+            extent = canvas.extent()  # type: ignore[attr-defined]
+            _log_capped(
+                session,
+                "canvas_extent",
+                "host:canvas",
+                extent={
+                    "xmin": extent.xMinimum(),
+                    "ymin": extent.yMinimum(),
+                    "xmax": extent.xMaximum(),
+                    "ymax": extent.yMaximum(),
+                },
+            )
+
+        def scale_changed(scale: float, *_args: object) -> None:
+            _log_capped(session, "canvas_scale", "host:canvas", scale=scale)
+
+        connections.connect(canvas, "extentsChanged", extents_changed)
+        connections.connect(canvas, "scaleChanged", scale_changed)
+
+    def _wire_processing_hooks(self, registry: object) -> None:
+        session = self.session
+        connections = self.connections
+
+        def entry_added(entry_id: object, entry: object, *_args: object) -> None:
+            if getattr(entry, "providerId", None) != "processing":
+                return
+            parsed_id = entry_id if isinstance(entry_id, int) else None
+            alg_id, params = _extract_processing_details(entry)
+            if alg_id is not None:
+                session.record_processing_execution(
+                    alg_id,
+                    parameters=params,
+                    history_entry_id=parsed_id,
+                    entry_timestamp=getattr(entry, "timestamp", None),
+                )
+                return
+            session.record_unparsed_processing_entry(
+                history_entry_id=parsed_id, detail="missing algorithm_id"
+            )
+
+        connections.connect(registry, "entryAdded", entry_added)
+
+    def _connect_processing_hook(self, connected: list[str], failures: list[str]) -> None:
+        try:
+            if not _can_query_qgis_gui():
+                return
+            from qgis.gui import QgsGui
+
+            registry = QgsGui.historyProviderRegistry()
+            if registry is not None:
+                self._wire_processing_hooks(registry)
+                connected.append("processing")
+        except ImportError:
+            pass
+        except Exception as exc:  # host hooks are best-effort; report instead of crashing
+            failures.append(f"processing: {exc}")
+
+    def connect(self) -> tuple[list[str], list[str]]:
+        """Best-effort QGIS host hooks. Returns (connected, failures) — never silent."""
+
+        connected: list[str] = []
+        failures: list[str] = []
+        try:
+            from qgis.core import QgsProject
+
+            warnings = self._wire_project_hooks(QgsProject.instance())
+            connected.extend(["project"] if not warnings else ["project (partial)"])
+            failures.extend(warnings)
+        except Exception as exc:  # host hooks are best-effort; report instead of crashing
+            failures.append(f"project: {exc}")
+        try:
+            from qgis.utils import iface
+
+            canvas = iface.mapCanvas() if iface is not None else None
+            if canvas is not None:
+                self._wire_canvas_hooks(canvas)
+                connected.append("canvas")
+        except Exception as exc:  # host hooks are best-effort; report instead of crashing
+            failures.append(f"canvas: {exc}")
+        self._connect_processing_hook(connected, failures)
+        return connected, failures
 
 
 def connect_host_hooks(
     session: baseline.HumanBaselineSession, connections: HostHooks | None = None
 ) -> tuple[list[str], list[str]]:
-    """Best-effort QGIS host hooks. Returns (connected, failures) — never silent."""
-    connections = connections if connections is not None else HostHooks()
-    connected: list[str] = []
-    failures: list[str] = []
-    try:
-        from qgis.core import QgsProject
-
-        warnings = _wire_project_hooks(session, QgsProject.instance(), connections)
-        connected.extend(["project"] if not warnings else ["project (partial)"])
-        failures.extend(warnings)
-    except Exception as exc:  # host hooks are best-effort; report instead of crashing
-        failures.append(f"project: {exc}")
-    try:
-        from qgis.utils import iface
-
-        canvas = iface.mapCanvas() if iface is not None else None
-        if canvas is not None:
-            _wire_canvas_hooks(session, canvas, connections)
-            connected.append("canvas")
-    except Exception as exc:  # host hooks are best-effort; report instead of crashing
-        failures.append(f"canvas: {exc}")
-    _connect_processing_hook(session, connections, connected, failures)
-    return connected, failures
+    """Connect best-effort host hooks and return (connected, failures)."""
+    return _HostWiring(session, connections if connections is not None else HostHooks()).connect()
