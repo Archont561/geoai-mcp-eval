@@ -9,6 +9,7 @@ from typing import Any, Protocol
 
 import typer
 
+from experiment.cli._invocation_defaults import CliDefaults
 from experiment.cli._output import CliOutput
 from experiment.domain.run import ExperimentRun
 from experiment.domain.task import Task
@@ -133,6 +134,7 @@ class CliContext:
     backend: BackendService
     mcp: McpService
     qgis: QgisService
+    defaults: CliDefaults
     output: CliOutput = field(default_factory=CliOutput)
 
 

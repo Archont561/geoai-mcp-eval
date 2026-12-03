@@ -181,10 +181,15 @@ explicit context; they never initialize one themselves. Root and group help do
 not call services.
 
 Command modules may import service data types and exceptions but invoke operations
-only through their context. `_defaults.py` is the composition exception for
-Typer's import-time option defaults. It loads the configuration and task roots
-when command modules are discovered, as before, so help and environment option
-precedence do not silently change; a new context does not reload these defaults.
+only through their context. The root resolves validated configuration and both task
+roots for each invocation, including eager root help, and stores them as typed
+`CliDefaults` in `CliContext`. Supplied contexts carry their own defaults. A nested
+Click default map supplies options before command parsing; caller maps override it,
+and command-line options and their environment variables take precedence over both.
+The literal defaults of `run trial` (and hidden `run cell`) remain independent.
+Paired boolean help is rendered from the effective default map rather than Typer's
+static option default. Standalone groups can use an explicitly supplied context;
+without one they resolve help defaults but still cannot execute service operations.
 `--config` on `env config` remains an inspection option, not a global override.
 The architecture test checks individual imported symbols because module-level
 import-linter rules cannot distinguish a data type from an implementation call.

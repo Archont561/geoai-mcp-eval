@@ -11,18 +11,23 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.text import Text
 
 from experiment.cli._context import CliContext, get_context
-from experiment.cli._defaults import CONFIG, RUN_TASK_ROOT
+from experiment.cli._help import InvocationCommand
 from experiment.cli._presentation.runs import run_banner
+from experiment.cli._standalone import StandaloneGroup
 from experiment.domain.run import Arm
 from experiment.services.archive import PackOptions
 from experiment.services.runs import RunSpec, RunSpecError, RunSpecInput, RunSummary
 from experiment.services.workflow import WorkflowCellSpec
 
-app = typer.Typer(help="Execute experiment trials per paradigm or run a quick smoke probe.")
+app = typer.Typer(
+    name="run",
+    cls=StandaloneGroup,
+    help="Execute experiment trials per paradigm or run a quick smoke probe.",
+)
 
-ROOT_OPTION = typer.Option(RUN_TASK_ROOT, "--root", help="Task suite root directory")
+ROOT_OPTION = typer.Option(None, "--root", help="Task suite root directory")
 DRIVER_OPTION = typer.Option(
-    CONFIG.experiment.default_driver.value,
+    None,
     "--driver",
     help="scripted (deterministic canned plan) | ollama (live LLM)",
 )
@@ -33,34 +38,34 @@ HOST_OPTION = typer.Option(
     None, "--host", envvar="EXPERIMENT_HOST", help="Override the backend base URL"
 )
 BACKEND_OPTION = typer.Option(
-    CONFIG.experiment.default_backend,
+    None,
     "--backend",
     envvar="EXPERIMENT_BACKEND",
     help="Backend profile from experiment.toml",
 )
 TASK_OPTION = typer.Option("all", "--task", help="all | comma-separated task IDs")
 REPETITIONS_OPTION = typer.Option(
-    CONFIG.experiment.default_repetitions,
+    None,
     "--repetitions",
     envvar="EXPERIMENT_REPETITIONS",
     help="Trials per condition (task, approach and enforcement level)",
 )
 OUTPUT_OPTION = typer.Option(None, "--output-dir", help="Output directory for run artifacts")
 MAX_CELL_TOKENS_OPTION = typer.Option(
-    CONFIG.runner.max_cell_tokens,
+    None,
     "--max-trial-tokens",
     "--max-cell-tokens",
     help="Abort a trial if reported tokens exceed this positive integer",
 )
 CACHE_OPTION = typer.Option(
-    CONFIG.experiment.use_llm_cache,
+    None,
     "--cache/--no-cache",
     envvar="EXPERIMENT_USE_LLM_CACHE",
     help="Use or bypass the digest-keyed LLM completion cache",
 )
 CACHE_DIR_OPTION = typer.Option(None, "--cache-dir", help="Override LLM completion cache dir")
 ENFORCE_OPTION = typer.Option(
-    CONFIG.experiment.default_enforce.value,
+    None,
     "--enforce",
     envvar="EXPERIMENT_ENFORCE",
     help="MCP enforcement level (none|declarative|syntactic|semantic_repair|transactional|N0..N4)",
@@ -176,7 +181,7 @@ _RUN_FIELDS = (
 
 
 def _register_enforced_cmd(name: str, arms: str, help_text: str) -> None:
-    @app.command(name, help=help_text)
+    @app.command(name, help=help_text, cls=InvocationCommand)
     def _cmd(  # noqa: CC102, CC108
         ctx: typer.Context,
         driver: str = DRIVER_OPTION,
@@ -206,7 +211,7 @@ _register_enforced_cmd("mcp", "A", "Run Arm A (typed MCP paradigm) trials.")
 _register_enforced_cmd("all", "both", "Run all agent paradigms (typed MCP + codegen).")
 
 
-@app.command("codegen")
+@app.command("codegen", cls=InvocationCommand)
 def run_codegen(  # noqa: CC102
     ctx: typer.Context,
     driver: str = DRIVER_OPTION,

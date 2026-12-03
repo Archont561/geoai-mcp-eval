@@ -79,3 +79,10 @@ Feature: Study command-line discovery and entry points
       When I invoke the tasks capability group without choosing an action
       Then the action is refused
       And the explanation asks for an action
+
+  Rule: Command defaults follow the current study configuration
+
+    Scenario: Updated configuration changes nested command help
+      Given a selected study configuration for GIS script timeouts
+      When the researcher changes the configured timeout between help requests
+      Then each help request shows its current timeout

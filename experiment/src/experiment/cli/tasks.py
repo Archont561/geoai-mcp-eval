@@ -9,13 +9,17 @@ import typer
 from rich.text import Text
 
 from experiment.cli._context import get_context
-from experiment.cli._defaults import TASK_SUITE_ROOT
 from experiment.cli._presentation.tasks import TaskDetailView, TaskListView
+from experiment.cli._standalone import StandaloneGroup
 from experiment.services.tasks import TaskNotFoundError
 
-app = typer.Typer(help="List, inspect, and validate benchmark tasks.")
+app = typer.Typer(
+    name="tasks",
+    cls=StandaloneGroup,
+    help="List, inspect, and validate benchmark tasks.",
+)
 
-ROOT_OPTION = typer.Option(TASK_SUITE_ROOT, "--root", help="Task suite root directory")
+ROOT_OPTION = typer.Option(None, "--root", help="Task suite root directory")
 JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 TASK_ID_ARG = typer.Argument(..., help="Task identifier (e.g. analysis-de9im-001)")
 

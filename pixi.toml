@@ -31,7 +31,7 @@ hypothesis = "*"
 [feature.python.pypi-dependencies]
 rude = "*"
 rude-clean-code = "*"
-typer = "*"
+typer = ">=0.27.3,<1"
 # The feature files under experiment/features and experiment-qgis-plugin/features
 # are executable specifications: pytest-bdd binds each scenario to a pytest test.
 # Version 9 is the first line that supports pytest 9, which this workspace pins.

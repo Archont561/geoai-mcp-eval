@@ -1766,3 +1766,29 @@ def equivalent_trial_budgets(alias_trials: dict) -> None:
         assert result.exit_code == 0, result.output
         summaries.append(json.loads((out / "summary.json").read_text(encoding="utf-8")))
     assert [(summary["passed"], summary["total"]) for summary in summaries] == [(1, 1), (1, 1)]
+
+
+@given("a selected study configuration for GIS script timeouts", target_fixture="timeout_config")
+def selected_timeout_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "experiment.toml"
+    monkeypatch.setenv("EXPERIMENT_CONFIG", str(path))
+    return path
+
+
+@when(
+    "the researcher changes the configured timeout between help requests",
+    target_fixture="timeout_help",
+)
+def changing_timeout_help(cli: CliRunner, timeout_config: Path) -> list[dict]:
+    results = []
+    for timeout in (17, 29):
+        timeout_config.write_text(f"[qgis]\ntimeout_s = {timeout}\n", encoding="utf-8")
+        results.append(run_cli(cli, "env qgis run --help"))
+    return results
+
+
+@then("each help request shows its current timeout")
+def timeout_help_matches_configuration(timeout_help: list[dict]) -> None:
+    for result, timeout in zip(timeout_help, (17, 29), strict=True):
+        assert result["exit_code"] == 0, result
+        assert f"[default: {timeout}]" in _plain_output(result)

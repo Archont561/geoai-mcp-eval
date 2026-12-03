@@ -72,7 +72,7 @@ def check_cli_service_imports(root: Path) -> None:
     cli = root / "experiment" / "src" / "experiment" / "cli"
     violations = []
     for path in cli.rglob("*.py"):
-        if path.relative_to(cli).as_posix() in {"_wiring.py", "_defaults.py"}:
+        if path.relative_to(cli).as_posix() in {"_wiring.py"}:
             continue
         for name in cli_service_import_violations(path.read_text(encoding="utf-8")):
             violations.append(f"{path.relative_to(root)}: {name}")
