@@ -1,7 +1,7 @@
 """Prepare and execute experiment runs and their individual trials.
 
 Runners live in :mod:`experiment.services.runners`; trial I/O plumbing lives in
-:mod:`experiment.adapters.harness_io`. These runs verify the pipeline, not study
+:mod:`experiment.adapters.runtime.harness_io`. These runs verify the pipeline, not study
 results: outputs stay under --output-dir and retain their ``prototype`` label.
 """
 
@@ -11,15 +11,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from experiment.adapters import backends, run_store
-from experiment.adapters.harness_io import (
+from experiment.adapters.providers import backends
+from experiment.adapters.runtime.harness_io import (
     TASK_ROOT,
     append_transcript,
     cell_dir,
     model_label,
     resolve_output_dir,
 )
-from experiment.adapters.task_repository import discover_task_files, load_task
+from experiment.adapters.storage import run_store
+from experiment.adapters.tasks.task_repository import discover_task_files, load_task
 from experiment.domain.run import EnforcementLevel, TrialKey, TrialMeasurement
 from experiment.domain.task import Task
 from experiment.services.measurement import TrialMeasurementOptions, measure_trial

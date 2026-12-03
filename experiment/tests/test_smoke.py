@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import experiment
-from experiment.adapters import backends, harness_io, task_repository, task_suite
 from experiment.adapters.mcp import client as mcp_client
+from experiment.adapters.providers import backends
+from experiment.adapters.runtime import harness_io
+from experiment.adapters.tasks import task_repository, task_suite
 from experiment.domain import backend as backend_domain
 from experiment.services import runners, runs, scoring
 

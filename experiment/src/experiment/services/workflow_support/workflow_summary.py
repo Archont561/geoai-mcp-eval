@@ -7,8 +7,8 @@ from pathlib import Path
 
 from tabulate import tabulate
 
-from experiment.adapters import run_store
 from experiment.adapters.github_workflow import GitHubWorkflowAdapter
+from experiment.adapters.storage import run_store
 from experiment.services.reports import CompletenessReport
 from experiment.services.workflow import find_repo_root
 

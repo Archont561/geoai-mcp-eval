@@ -10,8 +10,11 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from experiment_plugin import host_observation, panel, plugin, session
-from experiment_plugin.session_support._session_ports import ObservationSubscription
+from experiment_plugin import plugin
+from experiment_plugin.observation import host_observation
+from experiment_plugin.session import _session as session
+from experiment_plugin.session._session_ports import ObservationSubscription
+from experiment_plugin.ui import panel
 
 
 @example(explicit="/explicit/dir", configured="/from/env")

@@ -13,10 +13,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from experiment.adapters import ollama as ollama_adapter
-from experiment.adapters import paths, run_store, subprocess_runner
+from experiment.adapters import paths
 from experiment.adapters.github_workflow import GitHubWorkflowAdapter
-from experiment.adapters.task_repository import discover_task_ids
+from experiment.adapters.providers import ollama as ollama_adapter
+from experiment.adapters.runtime import subprocess_runner
+from experiment.adapters.storage import run_store
+from experiment.adapters.tasks.task_repository import discover_task_ids
 from experiment.services import scoring as scoring_service
 from experiment.services import tasks as tasks_service
 from experiment.services.workflow_support import workflow_pilot

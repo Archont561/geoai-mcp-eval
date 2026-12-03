@@ -6,8 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from experiment.adapters.task_repository import TaskLoadError
-from experiment.adapters.task_repository import load_task as _load_task
+from experiment.adapters.tasks.task_repository import TaskLoadError
+from experiment.adapters.tasks.task_repository import load_task as _load_task
 
 from ._base import DeterminismReport, OracleVerdict
 from ._evaluators import evaluate_task as _evaluate_task

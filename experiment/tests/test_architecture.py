@@ -292,9 +292,9 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
         ),
         (
             "analysis",
-            "from experiment.adapters import llm_cache\n",
+            "from experiment.adapters.storage import llm_cache\n",
             analysis_cache,
-            "experiment.analysis is not allowed to import experiment.adapters.llm_cache",
+            "experiment.adapters.storage.llm_cache",
         ),
         (
             "analysis",
@@ -304,9 +304,9 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
         ),
         (
             "analysis",
-            "from experiment.adapters import subprocess_runner\n",
+            "from experiment.adapters.runtime import subprocess_runner\n",
             analysis_no_subproc,
-            "experiment.adapters.subprocess_runner",
+            "experiment.adapters.runtime.subprocess_runner",
         ),
         (
             "analysis",
@@ -325,8 +325,8 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
         _assert_workflow_contract_bites(
             tmp_path,
             name,
-            "from experiment.adapters import run_store",
-            "experiment.adapters.run_store",
+            "from experiment.adapters.storage import run_store",
+            "experiment.adapters.storage.run_store",
         )
     _assert_workflow_contract_bites(
         tmp_path, "run_support/run_workflow", "from experiment.cli import run", "experiment.cli.run"
@@ -334,22 +334,22 @@ def test_the_shipped_contracts_pass_and_reject_violations(tmp_path: Path) -> Non
     _assert_workflow_contract_bites(
         tmp_path,
         "reports",
-        "from experiment.adapters import run_store",
-        "experiment.adapters.run_store",
+        "from experiment.adapters.storage import run_store",
+        "experiment.adapters.storage.run_store",
     )
     _assert_plugin_contract_bites(
         tmp_path,
-        "session_support/_session_ports",
+        "session/_session_ports",
         "import qgis",
         plugin_core,
-        "experiment_plugin.session_support is not allowed to import qgis",
+        "experiment_plugin.session is not allowed to import qgis",
     )
     _assert_plugin_contract_bites(
         tmp_path,
-        "metrics",
+        "observation/metrics",
         "import qgis",
         plugin_core,
-        "experiment_plugin.metrics is not allowed to import qgis",
+        "experiment_plugin.observation.metrics is not allowed to import qgis",
     )
 
 
@@ -505,13 +505,13 @@ def test_pure_domain_modules_have_mirrored_property_tests() -> None:
 # Modules whose behavior is specified by executable features rather than a mirrored
 # property module. The feature collection gate verifies those specifications bind.
 BDD_MODULE_COVERAGE = {
-    "adapters/_ollama_chat.py": "backend-preflight.feature",
-    "adapters/_sdk_probes.py": "backend-preflight.feature",
-    "adapters/backend_probe.py": "backend-preflight.feature",
+    "adapters/providers/_ollama_chat.py": "backend-preflight.feature",
+    "adapters/providers/_sdk_probes.py": "backend-preflight.feature",
+    "adapters/providers/backend_probe.py": "backend-preflight.feature",
     "adapters/mcp/client.py": "experiment-runs.feature",
     "adapters/mcp/server.py": "experiment-runs.feature",
-    "adapters/qgis_env.py": "qgis-sandbox.feature",
-    "adapters/run_archive.py": "run-archives.feature",
+    "adapters/runtime/qgis_env.py": "qgis-sandbox.feature",
+    "adapters/storage/run_archive.py": "run-archives.feature",
     "cli/_loader.py": "command-line.feature",
     "cli/archive.py": "run-archives.feature",
     "cli/env.py": "backend-preflight.feature",
@@ -529,10 +529,10 @@ BDD_MODULE_COVERAGE = {
     "services/tasks.py": "pilot-suite.feature",
 }
 PLUGIN_BDD_MODULE_COVERAGE = {
-    "review_support/_review_cli.py": "post-session-review.feature",
-    "session_support/_state.py": "human-baseline.feature",
+    "review/_review_cli.py": "post-session-review.feature",
+    "session/_state.py": "human-baseline.feature",
     "plugin.py": "hello.feature",
-    "review.py": "post-session-review.feature",
+    "review/_review.py": "post-session-review.feature",
 }
 
 
@@ -903,8 +903,8 @@ def test_plugin_state_and_reference_template_contracts() -> None:
     """Keep the plugin's state slots and published record template in sync."""
     import json
 
-    from experiment_plugin import session
-    from experiment_plugin.session_support import _state
+    from experiment_plugin.session import _session as session
+    from experiment_plugin.session import _state
 
     template_path = REPO_ROOT / "experiment" / "tasks" / "human-reference-record.template.json"
     template = json.loads(template_path.read_text(encoding="utf-8"))
@@ -925,7 +925,7 @@ def test_version_is_single_sourced() -> None:
     import tomllib
 
     import experiment_plugin
-    from experiment_plugin import session
+    from experiment_plugin.session import _session as session
 
     pyproject = REPO_ROOT / "experiment-qgis-plugin" / "pyproject.toml"
     project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
@@ -950,7 +950,7 @@ def watch_import(name, *args, **kwargs):
     return original_import(name, *args, **kwargs)
 
 builtins.__import__ = watch_import
-import experiment_plugin.host_observation
+import experiment_plugin.observation.host_observation
 assert not native_imports, native_imports
 assert 'experiment_plugin.plugin' not in sys.modules
 """
@@ -1013,7 +1013,7 @@ def test_shipped_task_models_and_schema_stay_in_sync() -> None:
     """The checked-in suite and its schema are repository-level contracts."""
     import json
 
-    from experiment.adapters.task_repository import discover_task_files, load_suite
+    from experiment.adapters.tasks.task_repository import discover_task_files, load_suite
     from experiment.domain.task import Task
 
     suite = REPO_ROOT / "experiment" / "tasks"
@@ -1069,8 +1069,8 @@ def test_qgis_env_and_plugin_versions_parity(monkeypatch: pytest.MonkeyPatch) ->
     """Experiment and plugin version probes stay in sync."""
     import types
 
-    from experiment.adapters import qgis_env
-    from experiment_plugin.session_support import _versions as plugin_versions
+    from experiment.adapters.runtime import qgis_env
+    from experiment_plugin.session import _versions as plugin_versions
 
     for key in ("QGIS_VERSION", "GDAL_VERSION", "GEOS_VERSION", "PROJ_VERSION"):
         monkeypatch.delenv(key, raising=False)
@@ -1207,14 +1207,15 @@ def test_load_repo_experiment_toml_has_expected_sections_and_profiles() -> None:
 
 
 def test_ollama_adapter_no_longer_exposes_create_session() -> None:
-    from experiment.adapters import ollama
+    from experiment.adapters.providers import ollama
 
     assert not hasattr(ollama, "create_session")
 
 
 def test_provider_ports_dispatch_to_specific_adapters(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep provider-specific SDKs and the generic HTTP adapter wired to their ports."""
-    from experiment.adapters import _ollama_chat, _sdk_probes, backend_probe, harness_io, openrouter
+    from experiment.adapters.providers import _ollama_chat, _sdk_probes, backend_probe, openrouter
+    from experiment.adapters.runtime import harness_io
     from experiment.domain.backend import BackendProfile
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")

@@ -443,7 +443,7 @@ def start_two_sessions_in_one_second(
 ) -> list:
     from datetime import UTC, datetime
 
-    from experiment_plugin import session as baseline
+    from experiment_plugin.session import _session as baseline
 
     fixed = datetime(2026, 11, 22, 10, 0, 0, tzinfo=UTC)
     monkeypatch.setattr(baseline, "utc_now", lambda: fixed)

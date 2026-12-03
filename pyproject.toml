@@ -112,23 +112,21 @@ allow_indirect_imports = true
 name = "Analysis never imports or reads the LLM completion cache"
 type = "forbidden"
 source_modules = ["experiment.analysis"]
-forbidden_modules = ["experiment.adapters.llm_cache", "experiment.domain.cache_key"]
+forbidden_modules = ["experiment.adapters.storage.llm_cache", "experiment.domain.cache_key"]
 
 [[tool.importlinter.contracts]]
 name = "Analysis never shells out via subprocess or gh CLI"
 type = "forbidden"
 source_modules = ["experiment.analysis"]
-forbidden_modules = ["experiment.adapters.subprocess_runner", "subprocess"]
+forbidden_modules = ["experiment.adapters.runtime.subprocess_runner", "subprocess"]
 
 [[tool.importlinter.contracts]]
 name = "QGIS plugin core has no QGIS, Qt, or qgis_sdk imports"
 type = "forbidden"
 source_modules = [
-  "experiment_plugin.metrics",
+  "experiment_plugin.observation.metrics",
   "experiment_plugin.review",
-  "experiment_plugin.review_support",
   "experiment_plugin.session",
-  "experiment_plugin.session_support",
   "experiment_plugin._io",
 ]
 forbidden_modules = ["qgis", "PyQt5", "PyQt6", "qgis_sdk"]

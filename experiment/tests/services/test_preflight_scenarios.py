@@ -12,10 +12,10 @@ from fakes import make_mock_response
 from openrouter.errors import OpenRouterError
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from experiment.adapters import _ollama_chat, _sdk_probes, backend_probe
-from experiment.adapters import openrouter as openrouter_adapter
-from experiment.adapters.backend_probe import HttpBackendProbe
-from experiment.adapters.ssh_tunnel import SshTunnelAdapter
+from experiment.adapters.providers import _ollama_chat, _sdk_probes, backend_probe
+from experiment.adapters.providers import openrouter as openrouter_adapter
+from experiment.adapters.providers.backend_probe import HttpBackendProbe
+from experiment.adapters.runtime.ssh_tunnel import SshTunnelAdapter
 from experiment.cli.env import (
     EXIT_AUTH_CLIENT,
     EXIT_COMPLETION_REJECTED,
@@ -176,7 +176,7 @@ def no_response(ok_http_session: MagicMock) -> None:
 
 @given("a local model service with a prepared model", target_fixture="local_model_service")
 def prepared_local_service(monkeypatch: pytest.MonkeyPatch) -> dict:
-    from experiment.adapters import ollama
+    from experiment.adapters.providers import ollama
 
     client = MagicMock()
     client.list.return_value = {"models": [{"model": "qwen2.5:3b", "digest": "sha256:sdk123"}]}
@@ -188,7 +188,7 @@ def prepared_local_service(monkeypatch: pytest.MonkeyPatch) -> dict:
 
 @when("the researcher checks and prepares the local service")
 def check_prepared_local_service(local_model_service: dict, tmp_path: Path) -> None:
-    from experiment.adapters import ollama
+    from experiment.adapters.providers import ollama
 
     local_model_service["running"] = ollama.serve_running()
     local_model_service["ready"] = ollama.wait_ready(attempts=1, sleep_s=0)
@@ -213,7 +213,7 @@ def prepared_local_service_responds(local_model_service: dict) -> None:
 def local_service_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> dict:
     import ollama as ollama_sdk
 
-    from experiment.adapters import ollama
+    from experiment.adapters.providers import ollama
 
     client = MagicMock()
     client.list.side_effect = ollama_sdk.RequestError("down")
@@ -230,7 +230,7 @@ def prepare_and_stop_local_service(
 
     import httpx
 
-    from experiment.adapters import ollama
+    from experiment.adapters.providers import ollama
 
     state = unavailable_local_service
     state["running"] = ollama.serve_running()
@@ -658,7 +658,7 @@ def service_profiles_with_environment(tmp_path: Path, monkeypatch: pytest.Monkey
 
 @when("the researcher selects a local service with explicit host and model settings")
 def select_explicit_service(service_configuration: dict) -> None:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     path = service_configuration["path"]
     service_configuration["environment"] = backends.resolve_profile("local", path=path)
@@ -695,7 +695,7 @@ def missing_service_defaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 @when("the researcher selects the default local service")
 def select_default_service(service_configuration: dict) -> None:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     service_configuration["profile"] = backends.resolve_profile(
         "local", path=service_configuration["path"]
@@ -722,7 +722,7 @@ def broken_service_configuration(problem: str, tmp_path: Path) -> dict:
 
 @when("the researcher loads service configuration")
 def load_broken_service_configuration(service_configuration: dict) -> None:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     with pytest.raises(backends.BackendError) as error:
         backends.load_profiles(service_configuration["path"])
@@ -749,7 +749,7 @@ def saved_service_profile(tmp_path: Path) -> dict:
 
 @when("the researcher selects an unknown service profile")
 def select_unknown_profile(service_configuration: dict) -> None:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     with pytest.raises(backends.BackendError) as error:
         backends.resolve_profile("nope", path=service_configuration["path"])
@@ -894,7 +894,7 @@ def compatible_model_service(respx_mock):
 def probe_compatible_service(compatible_service: dict) -> None:
     import httpx
 
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     profile = backends.fallback_profile("https://llm.example.invalid/v1", "qwen2.5:3b")
     with httpx.Client() as client:
@@ -918,7 +918,7 @@ def compatible_probe_identifies_model(compatible_service: dict) -> None:
 def request_response_and_identity(compatible_service: dict) -> None:
     import httpx
 
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     profile = backends.fallback_profile("https://llm.example.invalid/v1", "qwen2.5:3b")
     with httpx.Client() as client:
@@ -953,7 +953,7 @@ def model_identity_lookup_failure(problem: str, fake_http_session: MagicMock) ->
 
 @when("the researcher requests the model identity", target_fixture="unavailable_model_identity")
 def request_unavailable_model_identity(fake_http_session: MagicMock) -> str | None:
-    from experiment.adapters import backends
+    from experiment.adapters.providers import backends
 
     profile = backends.fallback_profile("http://127.0.0.1:11434/v1", "qwen2.5:3b")
     return backends.resolve_model_digest(fake_http_session, profile)
@@ -1194,7 +1194,7 @@ def configured_remote_connection(preflight: dict, fake_ssh_forwarder: MagicMock)
 
 @when("the researcher opens and closes the connection")
 def use_remote_connection(preflight: dict) -> None:
-    from experiment.adapters.ssh_tunnel import ManagedSshTunnel, TunnelSpec
+    from experiment.adapters.runtime.ssh_tunnel import ManagedSshTunnel, TunnelSpec
 
     def factory(**kwargs: object) -> MagicMock:
         preflight["connection_options"] = kwargs

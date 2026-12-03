@@ -18,8 +18,8 @@ call the service façades, which compose the production operations:
 
 | Use case | Workflow and port definitions | Production composition and implementations |
 |---|---|---|
-| Run and trial | `services/run_support/run_workflow.py`: `RunOperations`, `CellSetupOperations`; `services/run_support/trial_workflow.py`: `TrialOperations` | `services/runs.py` connects task discovery, run storage, clock, scoring, measurement, and runner dispatch to `adapters/task_repository.py`, `adapters/run_store.py`, `adapters/harness_io.py`, and `services/runners/`. |
-| Score and load summaries | `services/scoring_workflow.py`: `RescoreOperations`, `SummaryReader` | `services/scoring.py` connects task and run storage, `adapters/run_archive.py`, and the independent `experiment/oracle/` evaluators. |
+| Run and trial | `services/run_support/run_workflow.py`: `RunOperations`, `CellSetupOperations`; `services/run_support/trial_workflow.py`: `TrialOperations` | `services/runs.py` connects task discovery, run storage, clock, scoring, measurement, and runner dispatch to `adapters/tasks/task_repository.py`, `adapters/storage/run_store.py`, `adapters/runtime/harness_io.py`, and `services/runners/`. |
+| Score and load summaries | `services/scoring_workflow.py`: `RescoreOperations`, `SummaryReader` | `services/scoring.py` connects task and run storage, `adapters/storage/run_archive.py`, and the independent `experiment/oracle/` evaluators. |
 | Pack, inspect, and render archives | `services/archive_support/archive_workflow.py`: `PackOperations`, `CollectionOperations`, `ArchiveReader` | `services/archive.py` composes storage, artifact collection, `RunArchive`, measurement, harvest, and summary services. |
 | Model and tool execution | `services/runners/ports.py`: `HarnessPorts` and its component protocols | `services/runners/ollama.py` constructs the default chat, MCP, workspace, sandbox, and cache adapters. |
 
@@ -63,10 +63,10 @@ exercise the public CLI and plugin actions rather than replacing them with fakes
 
 `experiment-qgis-plugin/experiment_plugin/plugin.py` registers SDK actions and
 composes session dependencies with `default_session_ports()`. The lifecycle is
-implemented in `session.py`; `SessionPorts`, `EventTracker`, and
-`ObservationSubscription` are declared in `session_support/_session_ports.py`. The default
-session façade delegates to the `session_support` task, IO, and version modules and the shared
-`_io.py`. Review helpers live in the `review_support` package. Its core modules must not
+implemented in `session/_session.py`; `SessionPorts`, `EventTracker`, and
+`ObservationSubscription` are declared in `session/_session_ports.py`. The default
+session façade delegates to the `session` task, IO, and version modules and the shared
+`_io.py`. Review helpers live in the `review` package. Its core modules must not
 import QGIS, Qt, or `qgis_sdk`.
 
 The supported `experiment_plugin.session` and `experiment_plugin.review` imports
@@ -76,13 +76,13 @@ internal and have moved with their responsibilities. Host observation, panel,
 and metrics remain top-level modules because each is a distinct responsibility.
 
 The SDK action owns `_SessionResources`, a child SDK scope and a session's
-`HostHooks` subscription from `host_observation.py`. Hooks gate callbacks while
+`HostHooks` subscription from `observation/host_observation.py`. Hooks gate callbacks while
 paused and disconnect them on scope closure. Ending, abandoning, and unloading
 retire the active session; setup, pause, and resume failures attempt cleanup.
 An injected subscription can replace the host hooks for tests. Failed hook
 connections are reported as incomplete observations, not as proof that an event
 did not happen. The default session port implementations still live alongside
-the lifecycle in `session.py`; the contract does not prohibit that composition.
+the lifecycle in `session/_session.py`; the contract does not prohibit that composition.
 
 ## Errors and ownership
 
@@ -115,7 +115,7 @@ The detailed experiment ownership notes are in
 workflow modules cannot import `experiment.adapters`, `experiment.cli`, Typer,
 or Rich, including paths found indirectly by import-linter. The plugin core
 contract forbids QGIS, Qt, and SDK imports in its listed modules, including
-`session_support/_session_ports.py`. The separate façades and plugin action module are not
+`session/_session_ports.py`. The separate façades and plugin action module are not
 included in those focused workflow restrictions. Static import contracts are not
 a proof that an operation has no side effects or that every module in a layer is
 port-driven.
@@ -133,3 +133,19 @@ unknown rather than becoming fabricated values. Human-reference sessions are
 descriptive, not an experimental arm. Prototype output is not a study result;
 the protocol stays open until preregistration, and private or unpublished
 research evidence must not be committed.
+
+## Adapter and plugin package layout
+
+Adapters are grouped by responsibility: `providers` owns backend SDKs and probes,
+`storage` owns run archives and caches, `tasks` owns task loading and validation,
+`runtime` owns process, host and harness I/O, and `mcp` owns transport.
+Configuration, shared paths, GitHub workflow integration and Jenks remain at the
+adapter root. These are internal module paths; the CLI and Tasknest commands are
+unchanged. Adapter package markers remain lightweight to avoid eager SDK imports
+and dependency cycles.
+
+The plugin groups session, review, observation and UI code into corresponding
+packages; `plugin.py` remains the QGIS composition root and `_io.py` is shared.
+The session and review packages expose their established public APIs. The standalone
+`python -m experiment_plugin.review` command remains supported. Internal helper
+paths changed; the review and session core remains independent of QGIS imports.

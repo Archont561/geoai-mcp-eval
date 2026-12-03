@@ -18,8 +18,9 @@ from cli_harness import _TASK_CONTEXT, TASK_ROOT, UTF8
 from polyfactory.factories.pydantic_factory import ModelFactory
 from shapely.geometry import shape
 
-from experiment.adapters import harness_io, task_repository
-from experiment.adapters.run_archive import build_artifact_refs
+from experiment.adapters.runtime import harness_io
+from experiment.adapters.storage.run_archive import build_artifact_refs
+from experiment.adapters.tasks import task_repository
 from experiment.domain.backend import BackendProfile
 from experiment.domain.cache_key import CacheKeySpec, CacheStats
 from experiment.domain.run import (

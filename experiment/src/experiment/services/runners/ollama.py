@@ -13,14 +13,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from experiment.adapters import backends
-from experiment.adapters.harness_io import (
+from experiment.adapters.mcp.client import McpToolSession
+from experiment.adapters.providers import backends
+from experiment.adapters.runtime.harness_io import (
     FilesystemCellWorkspace,
     SubprocessCodeSandbox,
     create_chat_gateway,
 )
-from experiment.adapters.llm_cache import CompletionCache
-from experiment.adapters.mcp.client import McpToolSession
+from experiment.adapters.storage.llm_cache import CompletionCache
 from experiment.domain.cache_key import CacheKeySpec, build_cache_key
 from experiment.domain.prompts import (
     ARM_A_SYSTEM_PROMPT,

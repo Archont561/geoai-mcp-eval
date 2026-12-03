@@ -10,7 +10,7 @@ two from drifting:
   reads it, the runners read it, and nothing may rewrite it mid-run.
 
 This module deliberately has no ``pathlib`` and no ``yaml``. Loading a file is
-the repository's job (:mod:`experiment.adapters.task_repository`); this module
+the repository's job (:mod:`experiment.adapters.tasks.task_repository`); this module
 only knows the *shape* of a task and how to validate a mapping into it.
 
 ``assertions`` stays ``dict``-shaped on purpose. Oracle assertion types are

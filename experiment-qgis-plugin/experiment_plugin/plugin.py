@@ -9,12 +9,12 @@ from pathlib import Path
 from qgis_sdk import QgisSdkPlugin, menu
 from qgis_sdk.core import PluginContext
 
-from experiment_plugin import host_observation
-from experiment_plugin import review as session_review
-from experiment_plugin import session as baseline
-from experiment_plugin.panel import SessionPanelDialog
-from experiment_plugin.session_support import _state
-from experiment_plugin.session_support._session_ports import ObservationSubscription
+from experiment_plugin.observation import host_observation
+from experiment_plugin.review import _review as session_review
+from experiment_plugin.session import _session as baseline
+from experiment_plugin.session import _state
+from experiment_plugin.session._session_ports import ObservationSubscription
+from experiment_plugin.ui.panel import SessionPanelDialog
 
 DEFAULT_TASK_ID = _state.DEFAULT_TASK_ID
 _ACTIVE = _state.ACTIVE

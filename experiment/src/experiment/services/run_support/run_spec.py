@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from experiment.adapters import backends
+from experiment.adapters.providers import backends
 from experiment.domain.config import ExperimentDefaults
 from experiment.domain.run import Arm, Driver, EnforcementLevel, parse_enforcement_level
 from experiment.services.runners.ports import RunSpec

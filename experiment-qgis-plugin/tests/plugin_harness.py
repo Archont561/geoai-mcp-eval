@@ -38,7 +38,8 @@ from unittest.mock import MagicMock
 import pytest
 from qgis_sdk.adapters.desktop import host
 
-from experiment_plugin import plugin, session
+from experiment_plugin import plugin
+from experiment_plugin.session import _session as session
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TASK_ROOT = REPO_ROOT / "experiment" / "tasks"

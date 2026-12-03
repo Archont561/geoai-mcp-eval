@@ -3,7 +3,8 @@
 Coordinates SSH tunnel verification, model/digest polling, and a minimal
 completion check via typed :class:`TunnelProbe` and :class:`BackendProbe`
 ports. Transport details (SSH CLI, HTTP status/retry semantics) live in
-:mod:`experiment.adapters.ssh_tunnel` and :mod:`experiment.adapters.backend_probe`;
+:mod:`experiment.adapters.runtime.ssh_tunnel` and
+:mod:`experiment.adapters.providers.backend_probe`;
 CLI exit-code mapping lives in :mod:`experiment.cli.env`.
 """
 
@@ -17,10 +18,10 @@ from typing import Protocol
 from pydantic import BaseModel, ConfigDict, Field
 from tenacity import Retrying, retry_if_result, stop_after_delay, wait_fixed
 
-from experiment.adapters import backends
-from experiment.adapters.backend_probe import BackendProbeError, create_backend_probe
 from experiment.adapters.github_workflow import GitHubWorkflowAdapter
-from experiment.adapters.ssh_tunnel import SshTunnelAdapter, TunnelProbeError
+from experiment.adapters.providers import backends
+from experiment.adapters.providers.backend_probe import BackendProbeError, create_backend_probe
+from experiment.adapters.runtime.ssh_tunnel import SshTunnelAdapter, TunnelProbeError
 from experiment.domain.backend import BackendProfile
 from experiment.domain.config import BackendCheckDefaults
 
