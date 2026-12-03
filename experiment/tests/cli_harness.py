@@ -5,8 +5,8 @@ files under a bare basename, so two ``conftest.py`` modules in one run (here and
 in ``experiment-qgis-plugin/tests``) collide. Helpers are imported from here by
 name; ``conftest.py`` re-exports the fixtures pytest needs to see.
 
-Every scenario runs the *whole* Typer application — ``experiment.cli._loader
-.app``, the same object ``python -m experiment`` mounts — so a scenario failure
+Every scenario runs the *whole* Typer application — ``experiment.__main__.app``,
+the same object ``python -m experiment`` mounts — so a scenario failure
 means a real command misbehaves, not that a helper changed shape.
 """
 

@@ -3,7 +3,7 @@
 The Gherkin specifications under ``experiment/features/`` use plain GIS-researcher
 domain prose (following ``.agents/skills/bdd-scenarios/SKILL.md``). These step
 bindings translate each declarative step into real Typer CLI invocations against
-``experiment.cli._loader.app``.
+``experiment.__main__.app``.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from rich.text import Text
 from typer.testing import CliRunner
 
-from experiment.cli._loader import app
+from experiment.__main__ import app
 
 FEATURE_DIR = Path(__file__).resolve().parents[1] / "features"
 

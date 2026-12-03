@@ -12,11 +12,9 @@ from rich.text import Text
 from experiment.cli._context import get_context
 from experiment.cli._defaults import TASK_SUITE_ROOT
 from experiment.cli._presentation.tasks import print_task_detail, print_tasks
-from experiment.cli._wiring import initialize_context
 from experiment.services.tasks import TaskNotFoundError
 
 app = typer.Typer(help="List, inspect, and validate benchmark tasks.")
-app.callback()(initialize_context)
 console = Console(no_color=True, highlight=False, markup=False)
 rich_console = Console(highlight=False, width=120)
 

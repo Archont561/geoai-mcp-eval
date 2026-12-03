@@ -82,8 +82,9 @@ def test_standalone_group_with_and_without_context(
     result = cli.invoke(env_app, ["config", "--json"], obj=context)
     assert result.exit_code == 0, result.output
     assert label in result.output
-    default = cli.invoke(env_app, ["config", "--json"])
-    assert default.exit_code == 0, default.output
+    missing = cli.invoke(env_app, ["config", "--json"])
+    assert isinstance(missing.exception, RuntimeError)
+    assert "CLI context is missing" in str(missing.exception)
 
 
 @settings(max_examples=4, suppress_health_check=[HealthCheck.function_scoped_fixture])
@@ -124,3 +125,49 @@ def test_repeated_invocations_do_not_leak_context(
     assert two.output.strip() == f"second-{label}"
     first.archive.render_summary.assert_called_once()
     second.archive.render_summary.assert_called_once()
+
+
+@settings(max_examples=5, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(command=st.sampled_from([["run", "smoke"], ["env", "qgis", "check", "--json"]]))
+def test_factory_initializes_context_once_at_root(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], command: list[str]
+) -> None:
+    from unittest.mock import patch
+
+    from experiment.cli._loader import create_app
+
+    context = cli_context_factory()
+    context.tasks.list_tasks.return_value = []
+    context.qgis.qgis_versions.return_value = {"qgis": "test"}
+    first, second = create_app(), create_app()
+    assert first is not second
+    with patch("experiment.cli._wiring.build_context", return_value=context) as build:
+        result = cli.invoke(first, command)
+        assert result.exit_code == 0, result.output
+        build.assert_called_once_with()
+        build.reset_mock()
+        result = cli.invoke(second, command, obj=context)
+        assert result.exit_code == 0, result.output
+        build.assert_not_called()
+
+
+@given(group=st.sampled_from(["archive", "env", "run", "score", "tasks"]))
+def test_command_groups_do_not_install_context_callbacks(group: str) -> None:
+    import importlib
+
+    module = importlib.import_module(f"experiment.cli.{group}")
+    assert module.app.registered_callback is None
+    if group == "env":
+        assert module._qgis_app.registered_callback is None
+
+
+@given(name=st.text(alphabet="abcxyz", min_size=1, max_size=8))
+def test_cli_compatibility_app_is_entrypoint_app(name: str) -> None:
+    import pytest
+
+    import experiment.cli as package
+    from experiment.__main__ import app as entrypoint_app
+
+    assert package.app is entrypoint_app
+    with pytest.raises(AttributeError):
+        package.__getattr__(name)

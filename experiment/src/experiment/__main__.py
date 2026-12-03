@@ -1,11 +1,8 @@
-"""Entry point for `python -m experiment`.
+"""Composition root and entry point for ``python -m experiment``."""
 
-Imports the typer app from the cli subpackage and runs it.
-"""
+from experiment.cli._loader import create_app
 
-from __future__ import annotations
-
-from experiment.cli._loader import app
+app = create_app()
 
 if __name__ == "__main__":
     app()

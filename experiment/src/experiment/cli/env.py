@@ -20,7 +20,6 @@ from experiment.cli._presentation.environment import (
     print_qgis_completed,
     print_qgis_versions,
 )
-from experiment.cli._wiring import initialize_context
 from experiment.domain.backend import BackendCheckExitCode
 from experiment.services.backend_check import BackendCheckConfig, BackendCheckError
 from experiment.services.config import ConfigError
@@ -33,8 +32,6 @@ from experiment.services.qgis import (
 app = typer.Typer(help="Preflight checks, model pinning, MCP probes, and PyQGIS sandbox.")
 _qgis_app = typer.Typer(help="PyQGIS sandbox: check availability, run scripts scrubbed.")
 app.add_typer(_qgis_app, name="qgis")
-app.callback()(initialize_context)
-_qgis_app.callback()(initialize_context)
 console = Console(highlight=False)
 
 RUN_ID_OPT = typer.Option(
