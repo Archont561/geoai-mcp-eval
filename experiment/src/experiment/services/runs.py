@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from experiment.adapters import paths
 from experiment.adapters.providers import backends
 from experiment.adapters.runtime.harness_io import (
     TASK_ROOT,
@@ -42,6 +43,7 @@ from experiment.services.scoring import score_cell
 
 __all__ = [
     "TASK_ROOT",
+    "default_task_root",
     "CellRequest",
     "TrialRequest",
     "RunSpec",
@@ -56,6 +58,11 @@ __all__ = [
     "run_trial",
     "run_experiment",
 ]
+
+
+def default_task_root() -> Path:
+    """Resolve the task root for a new run invocation."""
+    return paths.tasks_root()
 
 
 def discover_tasks(root: Path) -> list[Path]:

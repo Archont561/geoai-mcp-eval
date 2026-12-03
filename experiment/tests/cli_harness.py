@@ -239,9 +239,11 @@ def cli_context_factory() -> Callable[[], CliContext]:
         TasksService,
         WorkflowService,
     )
+    from experiment.cli._wiring import build_defaults
 
     def make() -> CliContext:
         return CliContext(
+            defaults=build_defaults(),
             tasks=create_autospec(TasksService, instance=True, spec_set=True),
             scoring=create_autospec(ScoringService, instance=True, spec_set=True),
             archive=create_autospec(ArchiveService, instance=True, spec_set=True),

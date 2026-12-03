@@ -11,14 +11,25 @@ import pkgutil
 from pathlib import Path
 
 import typer
+from typer import _click as click
+from typer.core import TyperGroup
 
 from experiment.cli._wiring import initialize_context
+
+
+class RootGroup(TyperGroup):
+    """Compose the invocation before parsing, including eager root help."""
+
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        initialize_context(ctx)
+        return super().parse_args(ctx, args)
 
 
 def create_app() -> typer.Typer:
     """Build a root CLI with its context initializer and discovered groups."""
     app = typer.Typer(
-        help="Thesis experiment CLI: tasks, runs, scoring, archiving, and environments."
+        cls=RootGroup,
+        help="Thesis experiment CLI: tasks, runs, scoring, archiving, and environments.",
     )
     app.callback()(initialize_context)
     cli_dir = Path(__file__).resolve().parent

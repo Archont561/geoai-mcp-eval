@@ -8,11 +8,16 @@ from pathlib import Path
 import typer
 
 from experiment.cli._context import get_context
-from experiment.cli._defaults import CONFIG
+from experiment.cli._help import InvocationCommand
+from experiment.cli._standalone import StandaloneGroup
 from experiment.domain.run import RunStage
 from experiment.services.archive import PackOptions
 
-app = typer.Typer(help="Pack, summarize, inspect, and prune RunArchive zip bundles.")
+app = typer.Typer(
+    name="archive",
+    cls=StandaloneGroup,
+    help="Pack, summarize, inspect, and prune RunArchive zip bundles.",
+)
 
 HARVEST_DIR_OPT = typer.Option(
     Path("harvest"),
@@ -30,13 +35,13 @@ JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 ARMS_OPT = typer.Option("A,B", "--arms", envvar="EXPERIMENT_ARMS", help="Expected arms (e.g. A,B)")
 REPS_OPT = typer.Option(2, "--repetitions", envvar="EXPERIMENT_REPETITIONS", help="Repetitions")
 FAIL_MISSING_OPT = typer.Option(
-    CONFIG.archive.fail_on_missing,
+    None,
     "--fail-on-missing/--no-fail-on-missing",
     envvar="EXPERIMENT_FAIL_ON_MISSING",
     help="Fail when expected trials are missing or executions failed",
 )
 SKIP_ORACLE_OPT = typer.Option(
-    CONFIG.archive.skip_oracle,
+    None,
     "--skip-oracle/--no-skip-oracle",
     envvar="EXPERIMENT_SKIP_ORACLE",
     help="Skip oracle determinism gate (smoke stage only)",
@@ -48,7 +53,7 @@ HARVEST_FLAG_OPT = typer.Option(
     help="Run harvest completeness/determinism gate before zipping",
 )
 STAGE_OPT = typer.Option(
-    CONFIG.experiment.default_stage,
+    None,
     "--stage",
     envvar="EXPERIMENT_STAGE",
     help="Run stage (preflight|smoke|pilot|study)",
@@ -78,7 +83,7 @@ def _emit_pack_report(run_id: str, stage: str, trial_count: int, zip_path: Path)
     typer.echo(json.dumps(payload, indent=2, sort_keys=True))
 
 
-@app.command()
+@app.command(cls=InvocationCommand)
 def pack(  # noqa: CC101, CC102
     ctx: typer.Context,
     harvest_dir: Path = HARVEST_DIR_OPT,

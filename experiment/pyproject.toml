@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Thesis experiment CLI: MCP typed tools vs PyQGIS code generation for LLM agents in GIS"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "typer",
+    "typer>=0.27.3,<1",
     "pyyaml>=6,<7",
     "jsonschema>=4.26,<5",
     "pydantic>=2.5,<3",

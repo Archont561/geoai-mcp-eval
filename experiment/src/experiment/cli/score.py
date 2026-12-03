@@ -9,13 +9,17 @@ import typer
 from rich.text import Text
 
 from experiment.cli._context import get_context
-from experiment.cli._defaults import TASK_SUITE_ROOT
+from experiment.cli._standalone import StandaloneGroup
 from experiment.services.scoring import SummaryNotFoundError
 from experiment.services.tasks import TaskNotFoundError
 
-app = typer.Typer(help="Score runs against the oracle, verify determinism, and view results.")
+app = typer.Typer(
+    name="score",
+    cls=StandaloneGroup,
+    help="Score runs against the oracle, verify determinism, and view results.",
+)
 
-ROOT_OPTION = typer.Option(TASK_SUITE_ROOT, "--root", help="Task suite root directory")
+ROOT_OPTION = typer.Option(None, "--root", help="Task suite root directory")
 JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 TARGET_ARG = typer.Argument(..., help="Run directory or RunArchive .zip file")
 TASK_ID_ARG = typer.Argument(..., help="Task identifier")

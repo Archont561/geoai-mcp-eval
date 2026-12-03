@@ -10,7 +10,6 @@ import typer
 from rich.text import Text
 
 from experiment.cli._context import get_context
-from experiment.cli._defaults import CONFIG
 from experiment.cli._presentation.environment import (
     print_config,
     print_mcp_ops,
@@ -20,6 +19,7 @@ from experiment.cli._presentation.environment import (
     print_qgis_unavailable,
     print_qgis_versions,
 )
+from experiment.cli._standalone import StandaloneGroup
 from experiment.domain.backend import BackendCheckExitCode
 from experiment.services.backend_check import BackendCheckConfig, BackendCheckError
 from experiment.services.config import ConfigError
@@ -29,8 +29,16 @@ from experiment.services.qgis import (
     ScriptNotFoundError,
 )
 
-app = typer.Typer(help="Preflight checks, model pinning, MCP probes, and PyQGIS sandbox.")
-_qgis_app = typer.Typer(help="PyQGIS sandbox: check availability, run scripts scrubbed.")
+app = typer.Typer(
+    name="env",
+    cls=StandaloneGroup,
+    help="Preflight checks, model pinning, MCP probes, and PyQGIS sandbox.",
+)
+_qgis_app = typer.Typer(
+    name="qgis",
+    cls=StandaloneGroup,
+    help="PyQGIS sandbox: check availability, run scripts scrubbed.",
+)
 app.add_typer(_qgis_app, name="qgis")
 
 RUN_ID_OPT = typer.Option(
@@ -61,7 +69,7 @@ HOST_OPT = typer.Option(
     None, "--host", envvar=["EXPERIMENT_HOST", "OLLAMA_HOST"], help="Optional base_url override"
 )
 POLL_TIMEOUT_OPT = typer.Option(
-    CONFIG.backend_check.poll_timeout_s,
+    None,
     "--poll-timeout-s",
     envvar="EXPERIMENT_POLL_TIMEOUT_S",
     help="Digest poll timeout (s)",
@@ -72,9 +80,7 @@ CONFIG_OPT = typer.Option(
 JSON_OPTION = typer.Option(False, "--json", help="Emit machine-readable JSON")
 SCRIPT_ARG = typer.Argument(..., help="PyQGIS script to run in the scrubbed sandbox")
 ARTIFACTS_DIR_OPTION = typer.Option(Path("."), "--artifacts-dir", help="cwd for the script")
-TIMEOUT_OPTION = typer.Option(
-    CONFIG.qgis.timeout_s, "--timeout", help="Wall-clock timeout in seconds"
-)
+TIMEOUT_OPTION = typer.Option(None, "--timeout", help="Wall-clock timeout in seconds")
 
 EXIT_READY: BackendCheckExitCode = BackendCheckExitCode.READY
 EXIT_SSH_UNREACHABLE: BackendCheckExitCode = BackendCheckExitCode.SSH_UNREACHABLE
