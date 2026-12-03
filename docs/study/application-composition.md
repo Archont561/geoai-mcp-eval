@@ -12,9 +12,9 @@ resource scoping in Effect-TS, but the project does not use an Effect library.
 
 ## Experiment application
 
-The Typer entry point in `experiment/src/experiment/cli/_loader.py` registers
-commands from `cli/run.py`, `cli/score.py`, and `cli/archive.py`. Those commands
-call the service façades, which compose the production operations:
+The entry point in `experiment/src/experiment/__main__.py` builds the root Typer
+app with the factory in `cli/_loader.py`. Command groups invoke service capabilities
+through the root context. The service façades compose the production operations:
 
 | Use case | Workflow and port definitions | Production composition and implementations |
 |---|---|---|
@@ -154,8 +154,8 @@ paths changed; the review and session core remains independent of QGIS imports.
 ## CLI composition and presentation
 
 The public entry points remain `python -m experiment`, the installed experiment
-command, and the Tasknest workflow commands. The loader discovers non-private
-command modules in sorted order. The current inventory is:
+command, and the Tasknest workflow commands. The entry point builds a root app with the loader factory, which discovers
+non-private command modules in sorted order. The current inventory is:
 
 | Group | Commands | Capabilities |
 | --- | --- | --- |
@@ -171,8 +171,9 @@ It contains typed capability protocols, not a global mutable service locator.
 Production composition in `_wiring.py` binds those protocols to service modules;
 constructing the context does not open network, process, or GIS resources.
 Services acquire their external resources when called. Nested commands obtain the
-root context with `get_context`. A command group invoked directly uses the same initializer, retaining a supplied
-context or creating its own. Root and group help do not call services.
+root context with `get_context`. Directly invoked command groups require an
+explicit context; they never initialize one themselves. Root and group help do
+not call services.
 
 Command modules may import service data types and exceptions but invoke operations
 only through their context. `_defaults.py` is the composition exception for

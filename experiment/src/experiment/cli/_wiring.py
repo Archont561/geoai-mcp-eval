@@ -32,7 +32,7 @@ def build_context() -> CliContext:
 
 
 def initialize_context(ctx: typer.Context) -> None:
-    """Preserve an injected context or compose one for a standalone invocation."""
+    """Preserve an injected context or compose one for a root invocation."""
     if ctx.obj is None:
         ctx.obj = build_context()
     elif not isinstance(ctx.obj, CliContext):

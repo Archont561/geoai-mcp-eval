@@ -15,14 +15,12 @@ from rich.text import Text
 from experiment.cli._context import CliContext, get_context
 from experiment.cli._defaults import CONFIG, RUN_TASK_ROOT
 from experiment.cli._presentation.scores import print_score_table
-from experiment.cli._wiring import initialize_context
 from experiment.domain.run import Arm
 from experiment.services.archive import PackOptions
 from experiment.services.runs import RunSpec, RunSpecError, RunSpecInput, RunSummary
 from experiment.services.workflow import WorkflowCellSpec
 
 app = typer.Typer(help="Execute experiment trials per paradigm or run a quick smoke probe.")
-app.callback()(initialize_context)
 console = Console(highlight=False)
 
 ROOT_OPTION = typer.Option(RUN_TASK_ROOT, "--root", help="Task suite root directory")

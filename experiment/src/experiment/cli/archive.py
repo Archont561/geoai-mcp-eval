@@ -11,12 +11,10 @@ from rich.console import Console
 from experiment.cli._context import get_context
 from experiment.cli._defaults import CONFIG
 from experiment.cli._presentation.archive import print_archive_overview
-from experiment.cli._wiring import initialize_context
 from experiment.domain.run import RunStage
 from experiment.services.archive import PackOptions
 
 app = typer.Typer(help="Pack, summarize, inspect, and prune RunArchive zip bundles.")
-app.callback()(initialize_context)
 console = Console(highlight=False)
 
 HARVEST_DIR_OPT = typer.Option(

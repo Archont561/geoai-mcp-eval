@@ -12,12 +12,10 @@ from rich.text import Text
 from experiment.cli._context import get_context
 from experiment.cli._defaults import TASK_SUITE_ROOT
 from experiment.cli._presentation.scores import print_score_table
-from experiment.cli._wiring import initialize_context
 from experiment.services.scoring import SummaryNotFoundError
 from experiment.services.tasks import TaskNotFoundError
 
 app = typer.Typer(help="Score runs against the oracle, verify determinism, and view results.")
-app.callback()(initialize_context)
 console = Console(highlight=False)
 
 ROOT_OPTION = typer.Option(TASK_SUITE_ROOT, "--root", help="Task suite root directory")
