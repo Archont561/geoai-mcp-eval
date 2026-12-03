@@ -80,6 +80,25 @@ def check_cli_service_imports(root: Path) -> None:
         raise ValueError("CLI imports service implementations:\n" + "\n".join(violations))
 
 
+def cli_command_file_violations(cli: Path) -> list[str]:
+    """Require one public command handler per non-private command module."""
+    violations = []
+    for group in ("archive", "env", "run", "score", "tasks"):
+        for path in (cli / group).rglob("*.py"):
+            if path.name.startswith("_"):
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            handlers = [
+                node
+                for node in tree.body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and not node.name.startswith("_")
+            ]
+            if len(handlers) != 1:
+                violations.append(str(path.relative_to(cli)))
+    return violations
+
+
 @tool(
     marks=["lint"],
     description="Verify the layer boundaries with import-linter.",
@@ -89,3 +108,6 @@ def architecture(ctx: ToolContext) -> None:
     env = {"PYTHONPATH": ":".join(SOURCE_ROOTS)}
     ctx.run(["lint-imports", "--no-cache"], env=env)
     check_cli_service_imports(ctx.repo_root)
+    violations = cli_command_file_violations(ctx.repo_root / "experiment/src/experiment/cli")
+    if violations:
+        raise ValueError("Command modules must contain one handler: " + ", ".join(violations))
