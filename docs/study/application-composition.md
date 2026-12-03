@@ -170,8 +170,13 @@ new `CliContext` for each invocation; an explicitly supplied context is retained
 It contains typed capability protocols, not a global mutable service locator.
 Production composition in `_wiring.py` binds those protocols to service modules;
 constructing the context does not open network, process, or GIS resources.
-Services acquire their external resources when called. Nested commands obtain the
-root context with `get_context`. Directly invoked command groups require an
+Services acquire their external resources when called. The context also owns a
+fresh `CliOutput` for each invocation: a standard console with highlighting
+disabled, a plain console for task validation, and a 120-column console for task
+tables. Callers can inject these consoles; terminal detection and stream capture
+remain the console's responsibility. Commands use `typer.echo` for existing JSON
+and error streams, while Rich progress uses the invocation's standard console.
+Nested commands obtain the root context with `get_context`. Directly invoked command groups require an
 explicit context; they never initialize one themselves. Root and group help do
 not call services.
 
@@ -188,6 +193,13 @@ to enforce the service, adapter, and framework boundaries.
 
 Rich terminal tables and panels live under `cli/_presentation`; command handlers
 choose JSON or human output, manage errors, exits and progress, and call services.
+A small presentation-registry prototype handles task lists, task details, archive
+overviews and score summaries.
+Decorators declare their input type and console policy without mutating global
+state; `CliOutput` assembles an immutable, injectable registry. Dispatch uses
+exact runtime types, rejects duplicate declarations and reports missing renderers.
+Other views still call their presentation functions directly. JSON, stderr and
+progress continue on their established paths rather than going through dispatch.
 Archive fallback Markdown and workflow Markdown are persisted output, not Rich
 presentation: archive summaries prefer cached text verbatim, while workflow
 summary collection reads the harvest and the pure formatter constructs Markdown.

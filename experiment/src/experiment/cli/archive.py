@@ -6,16 +6,13 @@ import json
 from pathlib import Path
 
 import typer
-from rich.console import Console
 
 from experiment.cli._context import get_context
 from experiment.cli._defaults import CONFIG
-from experiment.cli._presentation.archive import print_archive_overview
 from experiment.domain.run import RunStage
 from experiment.services.archive import PackOptions
 
 app = typer.Typer(help="Pack, summarize, inspect, and prune RunArchive zip bundles.")
-console = Console(highlight=False)
 
 HARVEST_DIR_OPT = typer.Option(
     Path("harvest"),
@@ -133,7 +130,7 @@ def inspect(
     if as_json:
         typer.echo(json.dumps(overview.to_dict(), indent=2, sort_keys=True))
         return
-    print_archive_overview(console, overview)
+    get_context(ctx).output.print(overview)
 
 
 @app.command("prune-ci")

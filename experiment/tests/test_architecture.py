@@ -519,6 +519,7 @@ BDD_MODULE_COVERAGE = {
     "cli/_wiring.py": "command-line.feature",
     "cli/_presentation/archive.py": "run-archives.feature",
     "cli/_presentation/environment.py": "backend-preflight.feature",
+    "cli/_presentation/runs.py": "prototype-runs.feature",
     "cli/_presentation/tasks.py": "pilot-suite.feature",
     "cli/archive.py": "run-archives.feature",
     "cli/env.py": "backend-preflight.feature",

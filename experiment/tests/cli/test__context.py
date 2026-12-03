@@ -171,3 +171,201 @@ def test_cli_compatibility_app_is_entrypoint_app(name: str) -> None:
     assert package.app is entrypoint_app
     with pytest.raises(AttributeError):
         package.__getattr__(name)
+
+
+@settings(max_examples=6, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(label=st.text(alphabet="abcdef", min_size=1, max_size=12))
+def test_injected_output_is_used_for_human_but_not_json(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], label: str
+) -> None:
+    from dataclasses import replace
+    from io import StringIO
+
+    from rich.console import Console
+
+    from experiment.cli._output import CliOutput
+
+    stream = StringIO()
+    output = CliOutput(standard=Console(file=stream, highlight=False, width=80))
+    context = replace(cli_context_factory(), output=output)
+    context.config.inspect_config.return_value = {"settings": {"label": label}}
+    human = cli.invoke(app, ["env", "config"], obj=context)
+    assert human.exit_code == 0, human.output
+    assert label in stream.getvalue()
+    before = stream.getvalue()
+    machine = cli.invoke(app, ["env", "config", "--json"], obj=context)
+    assert machine.exit_code == 0, machine.output
+    assert label in machine.stdout
+    assert stream.getvalue() == before
+
+
+@settings(max_examples=5, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(terminal=st.booleans())
+def test_run_uses_injected_console_for_banner_progress_and_scores(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], terminal: bool
+) -> None:
+    from dataclasses import replace
+    from io import StringIO
+
+    from rich.console import Console
+
+    from experiment.cli._output import CliOutput
+    from experiment.services.reports import RunSummary
+    from experiment.services.runners.ports import RunSpec
+
+    stream = StringIO()
+    console = Console(file=stream, highlight=False, force_terminal=terminal, width=100)
+    context = replace(cli_context_factory(), output=CliOutput(standard=console))
+    context.runs.parse_run_spec.return_value = RunSpec(
+        arms=("A",), task_ids=None, driver="scripted", model="model", host="localhost"
+    )
+    context.runs.resolve_output_dir.return_value = Path("out")
+    context.runs.model_label.return_value = "model"
+    context.runs.run_experiment.return_value = RunSummary(
+        run_id="run",
+        prototype=True,
+        driver="scripted",
+        model="model",
+        generated_at="now",
+        cells=(),
+        passed=0,
+        total=0,
+    )
+    result = cli.invoke(app, ["run", "mcp"], obj=context)
+    assert result.exit_code == 0, result.output
+    assert "PROTOTYPE" in stream.getvalue()
+    assert "0/0 trials oracle-passed" in stream.getvalue()
+    context.runs.run_experiment.assert_called_once()
+    assert ("\x1b[" in stream.getvalue()) is terminal
+
+
+@settings(max_examples=5, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(detail=st.text(alphabet="abc123", min_size=1, max_size=15))
+def test_task_output_uses_wide_and_plain_consoles_and_errors_remain_on_stderr(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], detail: str
+) -> None:
+    from dataclasses import replace
+    from io import StringIO
+
+    from rich.console import Console
+
+    from experiment.cli._output import CliOutput
+    from experiment.domain.task_validation import ValidationIssue, ValidationReport
+
+    plain, wide = StringIO(), StringIO()
+    output = CliOutput(
+        plain=Console(file=plain, no_color=True, highlight=False, markup=False),
+        wide=Console(file=wide, highlight=False, width=120),
+    )
+    context = replace(cli_context_factory(), output=output)
+    context.tasks.list_tasks.return_value = []
+    context.tasks.validate_suite.return_value = ValidationReport(
+        task_count=0,
+        traps_found=frozenset(),
+        issues=(ValidationIssue(path="suite", message=detail),),
+    )
+    listed = cli.invoke(app, ["tasks", "ls"], obj=context)
+    validated = cli.invoke(app, ["tasks", "validate"], obj=context)
+    assert listed.exit_code == 0 and "Benchmark tasks (0)" in wide.getvalue()
+    assert validated.exit_code == 1 and f"ERROR: suite: {detail}" in plain.getvalue()
+    assert "\x1b[" not in plain.getvalue()
+    context.workflow.run_preflight.side_effect = RuntimeError(detail)
+    error = cli.invoke(app, ["env", "preflight"], obj=context)
+    assert error.exit_code == 1 and detail in error.stderr
+    assert not error.stdout
+
+
+@given(unused=st.booleans())
+def test_production_contexts_have_independent_consoles(unused: bool) -> None:
+    from experiment.cli._wiring import build_context
+
+    first = build_context()
+    second = build_context()
+    assert first.output is not second.output
+    assert first.output.standard is not second.output.standard
+    assert first.output.plain is not second.output.plain
+    assert first.output.wide is not second.output.wide
+
+
+@settings(max_examples=5, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(run_id=st.text(alphabet="abcdef0123456789", min_size=1, max_size=10))
+def test_registered_archive_renderer_keeps_json_separate(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], run_id: str
+) -> None:
+    from dataclasses import replace
+    from io import StringIO
+
+    from rich.console import Console
+
+    from experiment.cli._output import CliOutput
+    from experiment.services.reports import ArchiveOverview
+
+    stream = StringIO()
+    output = CliOutput(standard=Console(file=stream, highlight=False, width=100))
+    context = replace(cli_context_factory(), output=output)
+    context.archive.inspect_archive.return_value = ArchiveOverview(
+        run_id=run_id,
+        stage="pilot",
+        schema_version=1,
+        model=None,
+        model_digest=None,
+        trial_count=0,
+        task_success_count=0,
+        task_success_rate=0,
+        mean_predicate_score=0,
+        has_summary=False,
+        trials=(),
+    )
+    human = cli.invoke(app, ["archive", "inspect", "test.zip"], obj=context)
+    assert human.exit_code == 0, human.output
+    assert run_id in stream.getvalue() and "trials=0" in stream.getvalue()
+    before = stream.getvalue()
+    json_result = cli.invoke(app, ["archive", "inspect", "test.zip", "--json"], obj=context)
+    assert json_result.exit_code == 0 and run_id in json_result.stdout
+    assert stream.getvalue() == before
+
+
+@settings(max_examples=5, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(label=st.text(alphabet="abcdef0123456789", min_size=1, max_size=12))
+def test_registered_task_detail_and_scores_preserve_output_channels(
+    cli: CliRunner, cli_context_factory: Callable[[], CliContext], sample_task, label: str
+) -> None:
+    from dataclasses import replace
+    from io import StringIO
+
+    from rich.console import Console
+
+    from experiment.cli._output import CliOutput
+    from experiment.services.reports import RunSummary
+
+    wide, standard = StringIO(), StringIO()
+    context = replace(
+        cli_context_factory(),
+        output=CliOutput(
+            wide=Console(file=wide, highlight=False, width=120),
+            standard=Console(file=standard, highlight=False),
+        ),
+    )
+    path = Path(f"{label}.yaml")
+    context.tasks.get_task.return_value = (path, sample_task)
+    context.scoring.load_summary.return_value = RunSummary(
+        run_id=label,
+        prototype=True,
+        driver="scripted",
+        model="model",
+        generated_at="now",
+        cells=(),
+        passed=0,
+        total=0,
+    )
+    task = cli.invoke(app, ["tasks", "show", sample_task.id], obj=context)
+    score = cli.invoke(app, ["score", "show", "run"], obj=context)
+    assert task.exit_code == score.exit_code == 0
+    assert path.name in wide.getvalue() and sample_task.title in wide.getvalue()
+    assert "0/0 trials oracle-passed" in standard.getvalue()
+    before_wide, before_standard = wide.getvalue(), standard.getvalue()
+    task_json = cli.invoke(app, ["tasks", "show", sample_task.id, "--json"], obj=context)
+    score_json = cli.invoke(app, ["score", "show", "run", "--json"], obj=context)
+    assert task_json.exit_code == score_json.exit_code == 0
+    assert path.name in task_json.stdout and label in score_json.stdout
+    assert wide.getvalue() == before_wide and standard.getvalue() == before_standard
