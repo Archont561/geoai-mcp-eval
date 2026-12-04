@@ -39,3 +39,23 @@ def test_owned_chat_is_closed_when_trial_fails(
     with pytest.raises(error, match="fixture failed"):
         runner(sample_cell_request)
     chat.close.assert_called_once()
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(arm=st.sampled_from(["A", "B"]), cancelled=st.booleans())
+def test_injected_chat_remains_open_on_failure(
+    monkeypatch: pytest.MonkeyPatch, sample_cell_request: object, arm: str, cancelled: bool
+) -> None:
+    from experiment.services.runners.ollama import HarnessPorts
+
+    chat, workspace = Mock(), Mock()
+    error = KeyboardInterrupt if cancelled else RuntimeError
+    workspace.load_fixture.side_effect = error("fixture failed")
+    workspace.resolve_fixture.side_effect = error("fixture failed")
+    ports = HarnessPorts(
+        chat=chat, open_tools=Mock(), sandbox=Mock(), workspace=workspace, cache=None
+    )
+    runner = ollama.ollama_arm_a if arm == "A" else ollama.ollama_arm_b
+    with pytest.raises(error, match="fixture failed"):
+        runner(sample_cell_request, ports=ports)
+    chat.close.assert_not_called()

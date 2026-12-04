@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import time
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -264,14 +265,17 @@ def start_ollama(
     if serve_running(base_url):
         return None
     run_store.ensure_dir(serve_log.parent)
-    handle = serve_log.open("wb")
-    proc = subprocess.Popen(
-        [ollama_bin, "serve"],
-        stdout=handle,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
-    return OllamaProcess(proc=proc, log_handle=handle)
+    with ExitStack() as stack:
+        handle = stack.enter_context(serve_log.open("wb"))
+        proc = subprocess.Popen(
+            [ollama_bin, "serve"],
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        owner = OllamaProcess(proc=proc, log_handle=handle)
+        stack.pop_all()
+    return owner
 
 
 def stop_ollama(owner: OllamaProcess | None) -> None:

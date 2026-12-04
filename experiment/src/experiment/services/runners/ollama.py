@@ -9,6 +9,8 @@ in ``experiment.adapters``; prompts and parsers live in ``experiment.domain``.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -273,21 +275,20 @@ def _run_arm_b(ctx: _CellContext) -> None:
     _execute_arm_b_reply(ctx, content, fixture_src)
 
 
+@contextmanager
+def _managed_ports(req: TrialRequest, ports: HarnessPorts | None) -> Iterator[HarnessPorts]:
+    active_ports = ports if ports is not None else _build_default_ports(req)
+    with closing(active_ports.chat) if ports is None else nullcontext(active_ports.chat):
+        yield active_ports
+
+
 def ollama_arm_a(req: TrialRequest, *, ports: HarnessPorts | None = None) -> None:
     """Execute one Arm A (Typed MCP) trial over live or injected ports."""
-    active_ports = ports if ports is not None else _build_default_ports(req)
-    try:
+    with _managed_ports(req, ports) as active_ports:
         _run_arm_a(_CellContext(req=req, ports=active_ports))
-    finally:
-        if ports is None:
-            active_ports.chat.close()
 
 
 def ollama_arm_b(req: TrialRequest, *, ports: HarnessPorts | None = None) -> None:
     """Execute one Arm B (Codegen) trial over live or injected ports."""
-    active_ports = ports if ports is not None else _build_default_ports(req)
-    try:
+    with _managed_ports(req, ports) as active_ports:
         _run_arm_b(_CellContext(req=req, ports=active_ports))
-    finally:
-        if ports is None:
-            active_ports.chat.close()

@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 UTF8 = "utf-8"
 JSON_INDENT = 2
@@ -30,20 +31,30 @@ def append_jsonl(path: Path, record: Mapping[str, Any]) -> None:
         handle.write(json.dumps(dict(record), sort_keys=True, default=str) + "\n")
 
 
-def write_atomic_text(
-    target: Path,
-    content: str,
-    *,
-    prefix: str,
-    before_replace: Callable[[], None] | None = None,
-) -> Path:
-    """Stage ``content`` in a sibling temp file, run optional hook, and replace ``target``."""
+def _open_temp_text(fd: int) -> TextIO:
+    try:
+        return os.fdopen(fd, "w", encoding=UTF8)
+    except BaseException as error:
+        try:
+            os.close(fd)
+        except OSError as cleanup_error:
+            raise BaseExceptionGroup(
+                "file opening and descriptor cleanup failed", [error, cleanup_error]
+            ) from None
+        raise
+
+
+@contextmanager
+def atomic_text_file(
+    target: Path, *, prefix: str, before_replace: Callable[[], None] | None = None
+) -> Iterator[TextIO]:
+    """Write to a sibling file and replace the target only after a successful close and hook."""
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, raw_tmp = tempfile.mkstemp(dir=target.parent, prefix=prefix, suffix=".tmp")
     tmp_path = Path(raw_tmp)
     try:
-        with os.fdopen(fd, "w", encoding=UTF8) as handle:
-            handle.write(content)
+        with _open_temp_text(fd) as handle:
+            yield handle
         if before_replace is not None:
             before_replace()
         tmp_path.replace(target)
@@ -55,4 +66,16 @@ def write_atomic_text(
                 "record writing and cleanup failed", [error, cleanup_error]
             ) from None
         raise
+
+
+def write_atomic_text(
+    target: Path,
+    content: str,
+    *,
+    prefix: str,
+    before_replace: Callable[[], None] | None = None,
+) -> Path:
+    """Stage ``content`` in a sibling temp file and replace ``target``."""
+    with atomic_text_file(target, prefix=prefix, before_replace=before_replace) as handle:
+        handle.write(content)
     return target
