@@ -266,8 +266,8 @@ class SessionPanelDialog(Dialog):
         for key, component in self._controls.items():
             self._parts[key] = component.widget if component.mounted else component
         clock = _start_timer(log_edit, 1000, self._tick)
-        logs = _start_timer(log_edit, 2000, self._refresh_logs)
         self.ctx.scope.on_close(clock.stop)
+        logs = _start_timer(log_edit, 2000, self._refresh_logs)
         self.ctx.scope.on_close(logs.stop)
         self._refresh_controls()
         self._refresh_logs()

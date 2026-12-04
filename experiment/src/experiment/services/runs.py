@@ -7,6 +7,7 @@ results: outputs stay under --output-dir and retain their ``prototype`` label.
 
 from __future__ import annotations
 
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -115,11 +116,8 @@ def _resolve_run_digest(spec: RunSpec) -> str | None:
     if spec.driver != "ollama" or not spec.use_cache:
         return None
     profile = spec.profile or backends.fallback_profile(spec.host, spec.model)
-    session = backends.build_session(profile)
-    try:
+    with closing(backends.build_session(profile)) as session:
         return backends.resolve_model_digest(session, profile)
-    finally:
-        session.close()
 
 
 class _DefaultRunOperations:

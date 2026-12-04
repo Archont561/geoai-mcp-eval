@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from contextlib import closing, nullcontext
 from pathlib import Path
 from typing import Protocol
 
@@ -179,14 +180,12 @@ def run_backend_check(
     active_probe: BackendProbe = (
         backend_probe if backend_probe is not None else create_backend_probe(profile, sleep=sleep)
     )
-    try:
-        digest = _poll_model_and_digest(cfg, profile, active_probe, sleep)
-        active_probe.verify_tiny_completion(max_tokens=cfg.max_tokens)
-    except BackendProbeError as exc:
-        raise BackendCheckError(exc.kind, exc.detail, exc.hint) from exc
-    finally:
-        if owns_probe:
-            active_probe.close()
+    with closing(active_probe) if owns_probe else nullcontext(active_probe) as probe:
+        try:
+            digest = _poll_model_and_digest(cfg, profile, probe, sleep)
+            probe.verify_tiny_completion(max_tokens=cfg.max_tokens)
+        except BackendProbeError as exc:
+            raise BackendCheckError(exc.kind, exc.detail, exc.hint) from exc
     return BackendCheckResult(
         status="READY",
         backend=cfg.backend,

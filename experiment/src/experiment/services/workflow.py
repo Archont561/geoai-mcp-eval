@@ -8,6 +8,7 @@ tasks declared in ``experiment/pyproject.toml``.
 from __future__ import annotations
 
 import sys
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -107,10 +108,9 @@ def run_model(model: str = DEFAULT_WORKFLOW_MODEL, run_id: str = "") -> tuple[st
     owner = ollama_adapter.start_ollama(
         ollama_bin, run_dir / "ollama-serve.log", base_url=OLLAMA_API
     )
-    try:
+    with ExitStack() as stack:
+        stack.callback(ollama_adapter.stop_ollama, owner)
         digest, snippet = _pull_and_smoke(ollama_bin, model, run_dir)
-    finally:
-        ollama_adapter.stop_ollama(owner)
     GitHubWorkflowAdapter().write_outputs(
         {"run_id": rid, "model": model, "digest": digest, "smoke_response": snippet}
     )
@@ -133,9 +133,12 @@ def _ensure_cell_ollama(
     owner = ollama_adapter.start_ollama(
         ollama_bin, cell_dir / "ollama-serve.log", base_url=OLLAMA_API
     )
-    if owner is not None and not ollama_adapter.wait_ready(OLLAMA_API):
-        ollama_adapter.stop_ollama(owner)
-        raise RuntimeError("ollama did not become ready; see trial ollama-serve.log")
+    with ExitStack() as stack:
+        if owner is not None:
+            stack.callback(ollama_adapter.stop_ollama, owner)
+            if not ollama_adapter.wait_ready(OLLAMA_API):
+                raise RuntimeError("ollama did not become ready; see trial ollama-serve.log")
+        stack.pop_all()
     return owner
 
 
