@@ -84,6 +84,14 @@ connections are reported as incomplete observations, not as proof that an event
 did not happen. The default session port implementations still live alongside
 the lifecycle in `session/_session.py`; the contract does not prohibit that composition.
 
+Panel actions use the SDK `UiContext.actions` dispatcher, including its input
+validation and per-view scope. The SDK project change watch reports broad change
+kinds rather than the distinct additions, removals, and project-read evidence
+recorded here. The canvas extent watch does not cover scale changes, and neither
+watch supplies processing history. Native observation hooks therefore remain
+necessary to preserve the current evidence and failure reporting. Their gating
+also waits for in-flight observations before terminal evidence is written.
+
 ## Errors and ownership
 
 - Run selection, storage, oracle, and unexpected setup failures propagate. Trial

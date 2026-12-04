@@ -145,3 +145,8 @@ Feature: The session panel
       Given the plugin is ready to receive requests
       When I ask the panel for an unsupported action
       Then the panel explains that the action is unknown
+
+    Scenario: Invalid action arguments are rejected before recording starts
+      Given the plugin is ready to receive requests
+      When the panel requests a start with an unsupported argument
+      Then the panel reports the invalid argument and no session starts

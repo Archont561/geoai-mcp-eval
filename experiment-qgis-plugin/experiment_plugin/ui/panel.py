@@ -130,10 +130,6 @@ class SessionPanelDialog(Dialog):
 
     title = "Human-baseline session"
 
-    def _call_action(self, name: str, **kwargs: object) -> str:
-        result, _succeeded = self._dispatch_action(name, **kwargs)
-        return result
-
     def _dispatch_action(self, name: str, **kwargs: object) -> tuple[str, bool]:
         ctx = self.ctx
         try:
@@ -142,11 +138,8 @@ class SessionPanelDialog(Dialog):
             actions = ctx.actions
         except Exception as exc:
             return f"actions unavailable: {exc}", False
-        handler = getattr(actions, name, None)
-        if handler is None:
-            return f"unknown action {name}", False
         try:
-            return str(handler(**kwargs)), True
+            return str(actions.call(name, **kwargs)), True
         except Exception as exc:
             return f"{name} failed: {exception_detail(exc)}", False
 
@@ -207,7 +200,7 @@ class SessionPanelDialog(Dialog):
     @on("start_button").clicked
     def _on_start(self) -> None:
         task_id, participant = self._params()
-        result = self._call_action(
+        result, _succeeded = self._dispatch_action(
             "start_session", task_id=task_id, base_dir="", participant_code=participant
         )
         self._after_change(result, "session started")
@@ -215,7 +208,7 @@ class SessionPanelDialog(Dialog):
     @on("stop_button").clicked
     def _on_stop(self) -> None:
         frozen = self._parts[_K_ELAPSED].text()
-        result = self._call_action("end_session")
+        result, _succeeded = self._dispatch_action("end_session")
         self._refresh_controls()
         self._parts[_K_ELAPSED].setText(frozen)
         self._refresh_logs()
@@ -232,7 +225,7 @@ class SessionPanelDialog(Dialog):
         if not succeeded or previous is None or previous.status != baseline.SessionStatus.ABANDONED:
             self._after_change(result, "restart failed")
             return
-        result = self._call_action(
+        result, _succeeded = self._dispatch_action(
             "start_session", task_id=task_id, base_dir="", participant_code=participant
         )
         self._after_change(result, "session restarted")
