@@ -535,62 +535,16 @@ class PluginHandle:
         self.plugin.unload()
 
 
-class _ActionDispatcher:
-    """Stand-in for the host's action dispatcher, as a view would see it.
-
-    A view reaches the plugin's actions through the context. The real desktop
-    context exposes no ``actions`` capability, so the scenarios hand the panel a
-    dispatcher that forwards to the plugin's own action handlers — which is
-    exactly what a GUI host does.
-    """
-
-    def __init__(self, handle: PluginHandle) -> None:
-        self._handle = handle
-        self.calls: list[tuple[str, dict]] = []
-
-    def __getattr__(self, name: str):
-        handler = self._handle.actions.get(name)
-        if handler is None:
-            raise AttributeError(name)
-
-        def dispatch(**kwargs):
-            self.calls.append((name, kwargs))
-            return handler(**kwargs)
-
-        return dispatch
-
-
 def view_context(handle: PluginHandle, *, actions: Any = None) -> Any:
-    """Return the host context a panel view is given.
+    """Build the SDK's UI context with the same view-scoped dispatcher as Desktop."""
+    from qgis_sdk.testing.ui import fake_ui_context
 
-    It reports the ``ui`` and ``actions`` capabilities, records surfaces opened
-    through ``ui.open``, and dispatches actions to the plugin. Everything else
-    delegates to the real runtime context.
-    """
-    dispatcher = actions if actions is not None else _ActionDispatcher(handle)
-
-    class _ViewContext:
-        def __init__(self, base) -> None:
-            self._base = base
-            self.scope = base.scope.child()
-
-        def __getattr__(self, name):
-            return getattr(self._base, name)
-
-        def has(self, capability: str) -> bool:
-            if capability in ("ui", "actions"):
-                return True
-            return self._base.has(capability)
-
-        @property
-        def ui(self):
-            return types.SimpleNamespace(open=handle.open_surface)
-
-        @property
-        def actions(self):
-            return dispatcher
-
-    return _ViewContext(handle.plugin.runtime.context)
+    runtime = handle.plugin.runtime
+    scope = runtime.context.scope.child()
+    services = {"ui": types.SimpleNamespace(open=handle.open_surface)}
+    if actions is not None:
+        return fake_ui_context(scope, actions=actions, **services)
+    return fake_ui_context(scope, runtime=runtime, view_id="test-panel", **services)
 
 
 # --- fixtures ----------------------------------------------------------------

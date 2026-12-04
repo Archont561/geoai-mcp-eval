@@ -1275,17 +1275,11 @@ def export_failed(exported: dict) -> None:
 
 @when("I start a session from a panel on a host without actions", target_fixture="panel_state")
 def start_without_actions(loaded: PluginHandle, qt) -> dict:
-    class _NoActions:
-        def has(self, name: str) -> bool:
-            return name != "actions"
-
-        @property
-        def actions(self):
-            raise AssertionError("actions must not be read without the capability")
+    from qgis_sdk.testing.ui import fake_ui_context
 
     dialog = plugin.SessionPanelDialog()
     dialog.initial = {"task_id": DEMO_TASK_ID}
-    dialog.ctx = _NoActions()
+    dialog.ctx = fake_ui_context()
     render_panel(dialog)
     dialog._parts["start_button"].click()
     return {"dialog": dialog}
@@ -1328,7 +1322,7 @@ def actions_unavailable(panel_state: dict) -> None:
 @when("I start a session from a panel whose start action raises", target_fixture="panel_state")
 def start_with_raising_action(loaded: PluginHandle, qt) -> dict:
     class _BrokenActions:
-        def start_session(self, **kwargs):
+        def call(self, name, **kwargs):
             raise RuntimeError("boom")
 
     dialog = plugin.SessionPanelDialog()
@@ -1354,7 +1348,20 @@ def request_unknown_panel_action(panel) -> str:
 
 @then("the panel explains that the action is unknown")
 def panel_explains_unknown_action(panel_reply: str) -> None:
-    assert panel_reply == "unknown action no_such_action"
+    assert "no_such_action failed:" in panel_reply
+    assert "declares no action 'no_such_action'" in panel_reply
+
+
+@when("the panel requests a start with an unsupported argument", target_fixture="panel_reply")
+def request_invalid_panel_action(panel) -> str:
+    return panel()._dispatch_action("start_session", unexpected="value")[0]
+
+
+@then("the panel reports the invalid argument and no session starts")
+def panel_reports_invalid_argument(panel_reply: str) -> None:
+    assert "start_session failed:" in panel_reply
+    assert "no such field(s): unexpected" in panel_reply
+    assert plugin._ACTIVE["session"] is None
 
 
 # host-observation.feature — Layer and project changes are recorded
@@ -2601,7 +2608,7 @@ def the_panel_is_open(loaded: PluginHandle, panel) -> dict:
 )
 def dispatch_undeclared(panel, action_id: str) -> str:
     dialog = panel()
-    return dialog._call_action(action_id)
+    return dialog._dispatch_action(action_id)[0]
 
 
 @then(parsers.parse('the panel answers "{expected}"'))
